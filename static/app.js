@@ -1712,6 +1712,8 @@ const voiceReader = {
   activeWordIdx: -1,
   scale: 1.18,
   zoomMult: 1.0,
+  autoFollow: true,
+  manualScrollUntil: 0,
   rafId: null,
 };
 
@@ -1735,7 +1737,26 @@ const voiceHighlightLayer = document.getElementById("voice-highlight-layer");
 const btnDownloadMp3 = document.getElementById("btn-download-mp3");
 const btnVPagePrev = document.getElementById("btn-vpage-prev");
 const btnVPageNext = document.getElementById("btn-vpage-next");
+const btnVAutoFollow = document.getElementById("btn-vautofollow");
 const voiceStartPageInput = document.getElementById("voice-start-page");
+
+if (btnVAutoFollow) {
+  btnVAutoFollow.addEventListener("click", () => {
+    voiceReader.autoFollow = !voiceReader.autoFollow;
+    voiceReader.manualScrollUntil = 0;
+    btnVAutoFollow.classList.toggle("active", voiceReader.autoFollow);
+    showToast(voiceReader.autoFollow ? "Auto-seguimiento activado" : "Scroll libre activado");
+  });
+}
+
+// Pause auto-scroll for 8 seconds whenever the user manually scrolls up/down
+const pauseAutoFollowBriefly = () => {
+  if (!views.voice.classList.contains("hidden") && !voiceReaderPanel.classList.contains("hidden")) {
+    voiceReader.manualScrollUntil = Date.now() + 8000;
+  }
+};
+views.voice.addEventListener("wheel", pauseAutoFollowBriefly, { passive: true });
+views.voice.addEventListener("touchmove", pauseAutoFollowBriefly, { passive: true });
 const voiceEndPageInput = document.getElementById("voice-end-page");
 let voiceWordHlEl = null;
 
@@ -1979,8 +2000,8 @@ function syncVoiceHighlight() {
       voiceHighlightLayer.querySelectorAll(".voice-seg-box").forEach((el) => {
         const isCur = Number(el.dataset.idx) === foundIdx;
         el.classList.toggle("speaking", isCur);
-        if (isCur) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (isCur && voiceReader.autoFollow && Date.now() > voiceReader.manualScrollUntil) {
+          el.scrollIntoView({ behavior: "smooth", block: "nearest" });
         }
       });
     }
