@@ -1042,6 +1042,53 @@ body {
   box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.75), 0 4px 14px rgba(250, 204, 21, 0.35);
 }
 
+/* Live Reading Avatar */
+.voice-avatar-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  flex-shrink: 0;
+}
+
+.voice-avatar-card.reading {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+}
+
+#reader-avatar-svg {
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.voice-avatar-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.voice-avatar-status strong { font-size: 12.5px; }
+
+.av-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 12px;
+  margin-top: 2px;
+}
+
+.av-eq span {
+  width: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--primary);
+  transition: height 0.08s ease;
+}
+
 /* Toast */
 .toast {
   position: fixed;

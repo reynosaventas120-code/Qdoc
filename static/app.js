@@ -1727,6 +1727,126 @@ const btnDownloadMp3 = document.getElementById("btn-download-mp3");
 const btnVPagePrev = document.getElementById("btn-vpage-prev");
 const btnVPageNext = document.getElementById("btn-vpage-next");
 
+// Avatar elements & Web Audio lip-sync analyzer
+const avCard = document.getElementById("voice-avatar-card");
+const avMouth = document.getElementById("av-mouth");
+const avHead = document.getElementById("av-head");
+const avPupilL = document.getElementById("av-pupil-l");
+const avPupilR = document.getElementById("av-pupil-r");
+const avEyes = document.getElementById("av-eyes");
+const avEyelids = document.getElementById("av-eyelids");
+const avHairBack = document.getElementById("av-hair-back");
+const avHairFront = document.getElementById("av-hair-front");
+const avNameEl = document.getElementById("av-name");
+const avStateLbl = document.getElementById("av-state-lbl");
+const avEqBars = document.querySelectorAll("#av-eq span");
+
+let avAudioCtx = null;
+let avAnalyser = null;
+let avDataArr = null;
+
+function ensureVoiceAnalyser() {
+  if (avAnalyser) {
+    if (avAudioCtx && avAudioCtx.state === "suspended") avAudioCtx.resume().catch(() => {});
+    return;
+  }
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    avAudioCtx = new AudioCtx();
+    const src = avAudioCtx.createMediaElementSource(voiceAudio);
+    avAnalyser = avAudioCtx.createAnalyser();
+    avAnalyser.fftSize = 64;
+    src.connect(avAnalyser);
+    avAnalyser.connect(avAudioCtx.destination);
+    avDataArr = new Uint8Array(avAnalyser.frequencyBinCount);
+  } catch (_) {}
+}
+
+function updateAvatarAppearance(voiceKey) {
+  const isMale = voiceKey === "es_mx_hombre";
+  if (avHairBack) avHairBack.style.display = isMale ? "none" : "block";
+  if (avHairFront) {
+    avHairFront.setAttribute("fill", isMale ? "#1e293b" : "#3b2618");
+  }
+  if (avNameEl) {
+    const names = {
+      es_mx_mujer: "Sofía · Lectora",
+      es_mx_hombre: "Jorge · Lector",
+      es_es_mujer: "Elvira · Lectora",
+      en_us_mujer: "Aria · Reader",
+    };
+    avNameEl.textContent = names[voiceKey] || "QDoc · Lector";
+  }
+}
+
+// Natural periodic blink
+setInterval(() => {
+  if (!avEyes || !avEyelids || voiceReaderPanel.classList.contains("hidden")) return;
+  avEyes.setAttribute("opacity", "0");
+  avEyelids.setAttribute("opacity", "1");
+  setTimeout(() => {
+    avEyes.setAttribute("opacity", "1");
+    avEyelids.setAttribute("opacity", "0");
+  }, 130);
+}, 3800);
+
+function animateAvatarFrame(isPlaying) {
+  if (!avMouth || !avHead) return;
+  if (!isPlaying) {
+    avMouth.setAttribute("ry", "1.8");
+    avMouth.setAttribute("rx", "6.5");
+    avHead.setAttribute("transform", "translate(0, 0)");
+    if (avPupilL && avPupilR) {
+      avPupilL.setAttribute("cx", "48");
+      avPupilL.setAttribute("cy", "51");
+      avPupilR.setAttribute("cx", "72");
+      avPupilR.setAttribute("cy", "51");
+    }
+    avEqBars.forEach((bar) => (bar.style.height = "3px"));
+    if (avCard) avCard.classList.remove("reading");
+    if (avStateLbl) avStateLbl.textContent = "En pausa";
+    return;
+  }
+
+  if (avCard) avCard.classList.add("reading");
+  if (avStateLbl) avStateLbl.textContent = "Leyendo libro...";
+
+  const now = performance.now() / 1000;
+  let energy = 0.35 + 0.35 * Math.abs(Math.sin(now * 11));
+  if (avAnalyser && avDataArr) {
+    avAnalyser.getByteFrequencyData(avDataArr);
+    let sum = 0;
+    for (let i = 1; i < 12; i++) sum += avDataArr[i];
+    energy = Math.min(1, sum / (11 * 135));
+  }
+
+  // Lip-sync mouth opening from live audio energy
+  const ry = (1.6 + energy * 5.8).toFixed(1);
+  const rx = (5.8 + energy * 2.4).toFixed(1);
+  avMouth.setAttribute("ry", ry);
+  avMouth.setAttribute("rx", rx);
+
+  // Subtle reading nod
+  const nodY = (Math.sin(now * 3.2) * 1.6).toFixed(2);
+  avHead.setAttribute("transform", `translate(0, ${nodY})`);
+
+  // Eyes look down at the book and scan left-to-right across each line
+  const scanX = Math.sin(now * 2.2) * 2.1;
+  if (avPupilL && avPupilR) {
+    avPupilL.setAttribute("cx", (48 + scanX).toFixed(1));
+    avPupilL.setAttribute("cy", "53.2");
+    avPupilR.setAttribute("cx", (72 + scanX).toFixed(1));
+    avPupilR.setAttribute("cy", "53.2");
+  }
+
+  // Equalizer bars
+  avEqBars.forEach((bar, i) => {
+    const h = Math.max(3, Math.min(12, Math.round(3 + energy * (7 + (i % 2) * 4) * (0.7 + 0.3 * Math.sin(now * 14 + i)))));
+    bar.style.height = `${h}px`;
+  });
+}
+
 voiceInput.addEventListener("change", (e) => {
   voiceFile = e.target.files?.[0] || null;
   e.target.value = "";
@@ -1814,17 +1934,28 @@ function syncVoiceHighlight() {
 function voiceTick() {
   if (!voiceAudio.paused && !voiceAudio.ended) {
     syncVoiceHighlight();
+    animateAvatarFrame(true);
     voiceReader.rafId = requestAnimationFrame(voiceTick);
+  } else {
+    animateAvatarFrame(false);
   }
 }
 
 voiceAudio.addEventListener("play", () => {
+  ensureVoiceAnalyser();
   cancelAnimationFrame(voiceReader.rafId);
   voiceTick();
 });
 voiceAudio.addEventListener("timeupdate", syncVoiceHighlight);
 voiceAudio.addEventListener("seeked", syncVoiceHighlight);
-voiceAudio.addEventListener("pause", () => cancelAnimationFrame(voiceReader.rafId));
+voiceAudio.addEventListener("pause", () => {
+  cancelAnimationFrame(voiceReader.rafId);
+  animateAvatarFrame(false);
+});
+voiceAudio.addEventListener("ended", () => {
+  cancelAnimationFrame(voiceReader.rafId);
+  animateAvatarFrame(false);
+});
 
 btnVPagePrev.addEventListener("click", () => renderVoicePage(voiceReader.currentPage - 1));
 btnVPageNext.addEventListener("click", () => renderVoicePage(voiceReader.currentPage + 1));
@@ -1852,6 +1983,8 @@ btnRunVoice.addEventListener("click", async () => {
     voiceReader.activeIdx = -1;
 
     voiceAudio.src = data.audio_url;
+    updateAvatarAppearance(document.getElementById("voice-speaker").value);
+    animateAvatarFrame(false);
     voiceReaderPanel.classList.remove("hidden");
     renderVoicePage(1);
     voiceReaderPanel.scrollIntoView({ behavior: "smooth", block: "start" });
