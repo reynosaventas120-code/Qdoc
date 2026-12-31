@@ -391,6 +391,7 @@ body {
 .accent-cyan { --card-accent: #06b6d4; }
 .accent-blue { --card-accent: #2563eb; }
 .accent-slate { --card-accent: #475569; }
+.accent-teal { --card-accent: #14b8a6; }
 
 .disabled-label { opacity: 0.42; pointer-events: none; }
 .org-range-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

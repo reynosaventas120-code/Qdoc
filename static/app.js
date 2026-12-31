@@ -31,6 +31,7 @@ const views = {
   images: document.getElementById("view-images"),
   word: document.getElementById("view-word"),
   security: document.getElementById("view-security"),
+  voice: document.getElementById("view-voice"),
 };
 
 let openSignAfterUpload = false;
@@ -65,7 +66,7 @@ function switchView(viewName) {
   Object.entries(views).forEach(([k, el]) => {
     el.classList.toggle("hidden", k !== viewName);
   });
-  const moreViews = new Set(["organize", "images", "security"]);
+  const moreViews = new Set(["voice", "organize", "images", "security"]);
   document.querySelectorAll(".nav-pill[data-view]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.view === viewName);
   });
@@ -1647,4 +1648,107 @@ document.getElementById("btn-send-fb").addEventListener("click", async () => {
   } catch (err) {
     showToast(`Error: ${err.message}`);
   }
+});
+
+// ==================== DICTADO POR VOZ EN EDITOR ====================
+const btnDictate = document.getElementById("btn-dictate");
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+let isDictating = false;
+
+if (btnDictate) {
+  btnDictate.addEventListener("click", () => {
+    if (!SpeechRec) {
+      return showToast("Tu navegador no soporta dictado por voz (usa Chrome o Edge).");
+    }
+    const b = getSelectedBlock();
+    if (!b) return;
+    if (isDictating && recognition) {
+      recognition.stop();
+      return;
+    }
+    recognition = new SpeechRec();
+    recognition.lang = "es-MX";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    isDictating = true;
+    btnDictate.classList.add("active");
+    btnDictate.textContent = "⏹️ Escuchando...";
+    pushHistory();
+
+    recognition.onresult = (ev) => {
+      const spoken = ev.results?.[0]?.[0]?.transcript || "";
+      if (spoken) {
+        const cur = getSelectedBlock();
+        if (cur) {
+          cur.text = cur.text ? `${cur.text} ${spoken}` : spoken;
+          cur.edited = true;
+          edText.value = cur.text;
+          renderOverlay();
+          updateThumbnailBadges();
+        }
+      }
+    };
+    recognition.onerror = () => showToast("No se pudo escuchar el micrófono.");
+    recognition.onend = () => {
+      isDictating = false;
+      btnDictate.classList.remove("active");
+      btnDictate.textContent = "🎙️ Dictar";
+    };
+    recognition.start();
+  });
+}
+
+// ==================== TOOL: MODO VOZ (PDF A AUDIO MP3) ====================
+let voiceFile = null;
+let lastAudioBlob = null;
+let lastAudioUrl = null;
+const voiceInput = document.getElementById("voice-input");
+const voiceFilename = document.getElementById("voice-filename");
+const btnRunVoice = document.getElementById("btn-run-voice");
+const voicePlayerBox = document.getElementById("voice-player-box");
+const voiceAudio = document.getElementById("voice-audio");
+const btnDownloadMp3 = document.getElementById("btn-download-mp3");
+
+voiceInput.addEventListener("change", (e) => {
+  voiceFile = e.target.files?.[0] || null;
+  e.target.value = "";
+  voicePlayerBox.classList.add("hidden");
+  if (voiceFile) {
+    voiceFilename.textContent = `${voiceFile.name} (${formatBytes(voiceFile.size)})`;
+    btnRunVoice.disabled = false;
+  }
+});
+
+btnRunVoice.addEventListener("click", async () => {
+  if (!voiceFile) return;
+  setBusy(true, "Generando audio natural del PDF... (puede tardar unos segundos)");
+  try {
+    const fd = new FormData();
+    fd.append("file", voiceFile);
+    fd.append("voice", document.getElementById("voice-speaker").value);
+    fd.append("rate", document.getElementById("voice-rate").value);
+    fd.append("use_ocr", document.getElementById("voice-use-ocr").checked ? "true" : "false");
+    const res = await fetch("/api/tools/pdf-to-audio", { method: "POST", body: fd });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "No se pudo generar el audio");
+    }
+    lastAudioBlob = await res.blob();
+    if (lastAudioUrl) URL.revokeObjectURL(lastAudioUrl);
+    lastAudioUrl = URL.createObjectURL(lastAudioBlob);
+    voiceAudio.src = lastAudioUrl;
+    voicePlayerBox.classList.remove("hidden");
+    voiceAudio.play().catch(() => {});
+    showToast("¡Audio generado! Ya puedes escucharlo o descargarlo en MP3.");
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  } finally {
+    setBusy(false);
+  }
+});
+
+btnDownloadMp3.addEventListener("click", () => {
+  if (!lastAudioBlob || !voiceFile) return;
+  downloadBlob(lastAudioBlob, voiceFile.name.replace(/\.pdf$/i, "") + "_audio.mp3");
 });

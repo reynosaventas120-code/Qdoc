@@ -1,8 +1,10 @@
 import io
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+import edge_tts
 import pymupdf as fitz
 from docx import Document
 from docx.shared import Pt
@@ -255,3 +257,63 @@ def unlock_pdf(pdf_bytes: bytes, password: str) -> bytes:
         buf = io.BytesIO()
         doc.save(buf, encryption=fitz.PDF_ENCRYPT_NONE, deflate=True, garbage=3)
         return buf.getvalue()
+
+
+VOICE_OPTIONS = {
+    "es_mx_hombre": "es-MX-JorgeNeural",
+    "es_mx_mujer": "es-MX-DaliaNeural",
+    "es_es_mujer": "es-ES-ElviraNeural",
+    "en_us_mujer": "en-US-AriaNeural",
+}
+
+
+def extract_pdf_text_for_speech(pdf_bytes: bytes, max_pages: int = 10, use_ocr: bool = True) -> str:
+    """Extract readable text from a PDF (with optional OCR fallback for scanned pages)."""
+    parts: List[str] = []
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+        limit = min(len(doc), max_pages)
+        for idx in range(limit):
+            page = doc[idx]
+            txt = page.get_text("text").strip()
+            if not txt and use_ocr:
+                engine = get_ocr_engine()
+                pix = page.get_pixmap(dpi=160, alpha=False)
+                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                ib = io.BytesIO()
+                img.save(ib, format="PNG")
+                res, _ = engine(ib.getvalue())
+                if res:
+                    res.sort(key=lambda it: (min(p[1] for p in it[0]), min(p[0] for p in it[0])))
+                    txt = " ".join(str(it[1]).strip() for it in res if str(it[1]).strip())
+            if txt:
+                # Clean extra line breaks so speech flows naturally
+                clean = " ".join(txt.split())
+                parts.append(clean)
+    full_text = "\n\n".join(parts).strip()
+    # Cap length to keep synthesis fast on web servers (~12,000 chars ~ 12 min audio)
+    return full_text[:12000]
+
+
+async def pdf_to_audio_mp3(
+    pdf_bytes: bytes,
+    voice_key: str = "es_mx_mujer",
+    rate: str = "+0%",
+    use_ocr: bool = True,
+) -> Tuple[bytes, int]:
+    """Convert PDF text into natural neural MP3 audio. Returns (mp3_bytes, char_count)."""
+    text = extract_pdf_text_for_speech(pdf_bytes, max_pages=10, use_ocr=use_ocr)
+    if not text:
+        raise ValueError("No se encontró texto legible en el PDF.")
+
+    voice = VOICE_OPTIONS.get(voice_key, VOICE_OPTIONS["es_mx_mujer"])
+    allowed_rates = {"-20%", "-10%", "+0%", "+10%", "+20%", "+35%"}
+    safe_rate = rate if rate in allowed_rates else "+0%"
+
+    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+    try:
+        comm = edge_tts.Communicate(text, voice, rate=safe_rate)
+        await comm.save(str(tmp_path))
+        return tmp_path.read_bytes(), len(text)
+    finally:
+        tmp_path.unlink(missing_ok=True)

@@ -27,6 +27,7 @@ from pdf_tools import (
     images_to_pdf,
     merge_pdfs,
     organize_pdf,
+    pdf_to_audio_mp3,
     pdf_to_docx,
     pdf_to_images_zip,
     protect_pdf,
@@ -428,6 +429,32 @@ async def tool_unlock(
         content=out_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@app.post("/api/tools/pdf-to-audio")
+async def tool_pdf_to_audio(
+    file: UploadFile = File(...),
+    voice: str = Form("es_mx_mujer"),
+    rate: str = Form("+0%"),
+    use_ocr: bool = Form(True),
+):
+    raw = await _read_limited(file)
+    try:
+        mp3_bytes, char_count = await pdf_to_audio_mp3(
+            raw, voice_key=voice, rate=rate, use_ocr=use_ocr
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Error al generar audio: {exc}")
+    track_tool("pdf_to_audio")
+    safe_name = _safe_filename(file.filename or "documento", "_audio", "mp3")
+    return Response(
+        content=mp3_bytes,
+        media_type="audio/mpeg",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "X-Char-Count": str(char_count),
+        },
     )
 
 
