@@ -35,7 +35,23 @@ const views = {
 
 let openSignAfterUpload = false;
 
+const navMoreBtn = document.getElementById("btn-nav-more");
+const navMoreMenu = document.getElementById("nav-more-menu");
+
+function closeNavMore() {
+  if (navMoreMenu) navMoreMenu.classList.add("hidden");
+}
+
+if (navMoreBtn) {
+  navMoreBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    navMoreMenu.classList.toggle("hidden");
+  });
+  window.addEventListener("click", closeNavMore);
+}
+
 function switchView(viewName) {
+  closeNavMore();
   if (viewName === "sign") {
     switchView("editor");
     if (state.docId) {
@@ -49,13 +65,15 @@ function switchView(viewName) {
   Object.entries(views).forEach(([k, el]) => {
     el.classList.toggle("hidden", k !== viewName);
   });
-  document.querySelectorAll(".nav-pill").forEach((btn) => {
+  const moreViews = new Set(["organize", "images", "security"]);
+  document.querySelectorAll(".nav-pill[data-view]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.view === viewName);
   });
+  if (navMoreBtn) navMoreBtn.classList.toggle("active", moreViews.has(viewName));
 }
 
 document.getElementById("nav-home-brand").addEventListener("click", () => switchView("home"));
-document.querySelectorAll(".nav-pill").forEach((btn) => {
+document.querySelectorAll(".nav-pill[data-view], .dropdown-item[data-view]").forEach((btn) => {
   btn.addEventListener("click", () => switchView(btn.dataset.view));
 });
 document.querySelectorAll("[data-goto]").forEach((btn) => {
