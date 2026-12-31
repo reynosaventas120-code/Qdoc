@@ -30,6 +30,7 @@ const views = {
   compress: document.getElementById("view-compress"),
   images: document.getElementById("view-images"),
   word: document.getElementById("view-word"),
+  security: document.getElementById("view-security"),
 };
 
 let openSignAfterUpload = false;
@@ -81,12 +82,14 @@ function setBusy(busy, message = "Procesando...") {
   btnOcrPage.disabled = disable;
   btnOcrAll.disabled = disable;
   btnAddText.disabled = disable;
+  lblAddImg.classList.toggle("disabled-label", disable);
   btnCoverArea.disabled = disable;
   btnSignPdf.disabled = disable;
   btnExportPdf.disabled = disable;
   btnExportTxt.disabled = disable;
   btnZoomIn.disabled = disable;
   btnZoomOut.disabled = disable;
+  updateHistoryButtons();
 }
 
 function formatBytes(bytes) {
@@ -121,6 +124,8 @@ const state = {
   coveringArea: false,
   showBoxes: true,
   fonts: [],
+  undoStack: [],
+  redoStack: [],
 };
 
 function getCssFont(family) {
@@ -149,8 +154,12 @@ const overlayLayer = document.getElementById("overlay-layer");
 const btnOcrPage = document.getElementById("btn-ocr-page");
 const btnOcrAll = document.getElementById("btn-ocr-all");
 const btnAddText = document.getElementById("btn-add-text");
+const lblAddImg = document.getElementById("lbl-add-img");
+const editorImgInput = document.getElementById("editor-img-input");
 const btnCoverArea = document.getElementById("btn-cover-area");
 const btnSignPdf = document.getElementById("btn-sign-pdf");
+const btnUndo = document.getElementById("btn-undo");
+const btnRedo = document.getElementById("btn-redo");
 const btnZoomIn = document.getElementById("btn-zoom-in");
 const btnZoomOut = document.getElementById("btn-zoom-out");
 const zoomLabel = document.getElementById("zoom-label");
@@ -272,6 +281,9 @@ async function uploadPdf(file) {
     state.signaturesByPage = {};
     state.ocrDonePages = new Set();
     state.selectedBlockId = null;
+    state.undoStack = [];
+    state.redoStack = [];
+    updateHistoryButtons();
 
     docNameEl.textContent = data.filename;
     pageCounter.textContent = String(data.page_count);
@@ -519,6 +531,7 @@ function renderOverlay() {
     delBtn.title = "Eliminar firma";
     delBtn.addEventListener("click", (e) => {
       e.stopPropagation();
+      pushHistory();
       const arr = getPageSignatures();
       const idx = arr.findIndex((s) => s.id === sig.id);
       if (idx >= 0) arr.splice(idx, 1);
@@ -580,7 +593,10 @@ function startDrag(e, obj, isBlock = true) {
   let moved = false;
 
   function onMove(ev) {
-    if (Math.abs(ev.clientX - startX) > 6 || Math.abs(ev.clientY - startY) > 6) moved = true;
+    if (!moved && (Math.abs(ev.clientX - startX) > 6 || Math.abs(ev.clientY - startY) > 6)) {
+      moved = true;
+      pushHistory();
+    }
     if (!moved) return;
     const dx = (ev.clientX - startX) / state.zoom;
     const dy = (ev.clientY - startY) / state.zoom;
@@ -605,6 +621,7 @@ function startDrag(e, obj, isBlock = true) {
 
 function startResize(e, obj, isBlock = true) {
   e.stopPropagation();
+  pushHistory();
   const startX = e.clientX;
   const startY = e.clientY;
   const initX1 = obj.x1;
@@ -707,6 +724,7 @@ overlayLayer.addEventListener("mousedown", (e) => {
       source: "new",
       edited: true, deleted: false, is_new: true,
     };
+    pushHistory();
     getPageBlocks().push(coverBlock);
     setCoveringArea(false);
     selectBlock(coverBlock.id);
@@ -741,6 +759,7 @@ overlayLayer.addEventListener("click", (e) => {
       source: "new",
       edited: true, deleted: false, is_new: true,
     };
+    pushHistory();
     getPageBlocks().push(newBlock);
     setAddingText(false);
     selectBlock(newBlock.id);
@@ -821,6 +840,7 @@ function renderBlocksList() {
 }
 
 blockSearch.addEventListener("input", renderBlocksList);
+edText.addEventListener("focus", () => pushHistory());
 edText.addEventListener("input", () => {
   const b = getSelectedBlock();
   if (!b) return;
@@ -830,12 +850,14 @@ edText.addEventListener("input", () => {
 edFont.addEventListener("change", () => {
   const b = getSelectedBlock();
   if (!b) return;
+  pushHistory();
   b.font_family = edFont.value; b.edited = true;
   renderOverlay();
 });
 edBold.addEventListener("click", () => {
   const b = getSelectedBlock();
   if (!b) return;
+  pushHistory();
   b.bold = !b.bold; b.edited = true;
   edBold.classList.toggle("active", b.bold);
   renderOverlay();
@@ -843,6 +865,7 @@ edBold.addEventListener("click", () => {
 edItalic.addEventListener("click", () => {
   const b = getSelectedBlock();
   if (!b) return;
+  pushHistory();
   b.italic = !b.italic; b.edited = true;
   edItalic.classList.toggle("active", b.italic);
   renderOverlay();
@@ -866,6 +889,7 @@ edBg.addEventListener("input", () => {
 edTransparent.addEventListener("change", () => {
   const b = getSelectedBlock();
   if (!b) return;
+  pushHistory();
   b.bg_color = edTransparent.checked ? "transparent" : (edBg.value || "#ffffff");
   edBg.disabled = edTransparent.checked;
   b.edited = true;
@@ -874,6 +898,7 @@ edTransparent.addEventListener("change", () => {
 btnRestoreBlock.addEventListener("click", () => {
   const b = getSelectedBlock();
   if (!b || b.is_new) return;
+  pushHistory();
   b.text = b.original_text; b.x0 = b.orig_x0; b.y0 = b.orig_y0; b.x1 = b.orig_x1; b.y1 = b.orig_y1;
   b.edited = false; b.deleted = false;
   renderOverlay(); renderInspector(); updateThumbnailBadges();
@@ -881,6 +906,7 @@ btnRestoreBlock.addEventListener("click", () => {
 btnDeleteBlock.addEventListener("click", () => {
   const b = getSelectedBlock();
   if (!b) return;
+  pushHistory();
   if (b.is_new) {
     const arr = getPageBlocks();
     const idx = arr.findIndex((x) => x.id === b.id);
@@ -1012,6 +1038,7 @@ document.getElementById("btn-apply-sig").addEventListener("click", () => {
   const pageInfo = state.pages[state.currentPage - 1];
   const cx = pageInfo ? pageInfo.width / 2 - 80 : 120;
   const cy = pageInfo ? pageInfo.height / 2 - 30 : 200;
+  pushHistory();
   getPageSignatures().push({
     id: `sig_${Date.now()}`,
     x0: Math.max(20, Math.round(cx)),
@@ -1024,6 +1051,107 @@ document.getElementById("btn-apply-sig").addEventListener("click", () => {
   renderOverlay();
   updateThumbnailBadges();
   showToast("Firma agregada. Arrástrala y cambia su tamaño donde necesites.");
+});
+
+// ==================== UNDO / REDO & INSERT IMAGE ====================
+function snapshotState() {
+  return JSON.stringify({
+    blocksByPage: state.blocksByPage,
+    signaturesByPage: state.signaturesByPage,
+  });
+}
+
+function pushHistory() {
+  if (!state.docId) return;
+  const snap = snapshotState();
+  if (state.undoStack[state.undoStack.length - 1] === snap) return;
+  state.undoStack.push(snap);
+  if (state.undoStack.length > 40) state.undoStack.shift();
+  state.redoStack = [];
+  updateHistoryButtons();
+}
+
+function updateHistoryButtons() {
+  if (!btnUndo || !btnRedo) return;
+  btnUndo.disabled = !state.docId || state.undoStack.length === 0;
+  btnRedo.disabled = !state.docId || state.redoStack.length === 0;
+}
+
+function restoreSnapshot(snap) {
+  const parsed = JSON.parse(snap);
+  state.blocksByPage = parsed.blocksByPage || {};
+  state.signaturesByPage = parsed.signaturesByPage || {};
+  state.selectedBlockId = null;
+  renderOverlay();
+  renderInspector();
+  updateThumbnailBadges();
+  updateHistoryButtons();
+}
+
+function undo() {
+  if (!state.undoStack.length) return;
+  state.redoStack.push(snapshotState());
+  restoreSnapshot(state.undoStack.pop());
+  showToast("Cambio deshecho");
+}
+
+function redo() {
+  if (!state.redoStack.length) return;
+  state.undoStack.push(snapshotState());
+  restoreSnapshot(state.redoStack.pop());
+  showToast("Cambio rehecho");
+}
+
+btnUndo.addEventListener("click", undo);
+btnRedo.addEventListener("click", redo);
+
+window.addEventListener("keydown", (e) => {
+  if (views.editor.classList.contains("hidden") || !state.docId) return;
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  const isTyping = tag === "input" || tag === "textarea" || document.activeElement?.isContentEditable;
+  if (isTyping) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    if (e.shiftKey) redo();
+    else undo();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+    e.preventDefault();
+    redo();
+  }
+});
+
+editorImgInput.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file || !state.docId) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = reader.result;
+    const probe = new Image();
+    probe.onload = () => {
+      const pageInfo = state.pages[state.currentPage - 1];
+      const maxW = 180;
+      const ratio = probe.height / Math.max(1, probe.width);
+      const w = Math.min(maxW, probe.width);
+      const h = Math.max(24, Math.round(w * ratio));
+      const x0 = pageInfo ? Math.max(20, Math.round(pageInfo.width / 2 - w / 2)) : 80;
+      const y0 = pageInfo ? Math.max(20, Math.round(pageInfo.height / 2 - h / 2)) : 120;
+      pushHistory();
+      getPageSignatures().push({
+        id: `img_${Date.now()}`,
+        x0,
+        y0,
+        x1: x0 + Math.round(w),
+        y1: y0 + h,
+        data_url: dataUrl,
+      });
+      renderOverlay();
+      updateThumbnailBadges();
+      showToast("Imagen insertada. Arrástrala o ajusta su tamaño desde la esquina.");
+    };
+    probe.src = dataUrl;
+  };
+  reader.readAsDataURL(file);
 });
 
 // ==================== TOOL: UNIR PDF ====================
@@ -1085,10 +1213,13 @@ btnRunMerge.addEventListener("click", async () => {
 });
 
 // ==================== TOOL: ORGANIZAR / DIVIDIR / ROTAR ====================
-let orgState = { docId: null, filename: "", pages: [] };
+let orgState = { docId: null, filename: "", totalPages: 0, pages: [] };
 const orgInput = document.getElementById("org-input");
 const orgFilename = document.getElementById("org-filename");
 const orgGrid = document.getElementById("org-grid");
+const orgRangeInput = document.getElementById("org-range");
+const btnOrgRange = document.getElementById("btn-org-range");
+const btnOrgReset = document.getElementById("btn-org-reset");
 const btnRunOrg = document.getElementById("btn-run-org");
 
 orgInput.addEventListener("change", async (e) => {
@@ -1105,15 +1236,56 @@ orgInput.addEventListener("change", async (e) => {
     orgState = {
       docId: data.doc_id,
       filename: data.filename,
+      totalPages: data.page_count,
       pages: data.pages.map((p) => ({ page: p.page, rotation: 0 })),
     };
     orgFilename.textContent = `${data.filename} (${data.page_count} págs.)`;
+    orgRangeInput.disabled = false;
+    btnOrgRange.disabled = false;
+    btnOrgReset.disabled = false;
+    orgRangeInput.value = "";
     renderOrgGrid();
   } catch (err) {
     showToast(`Error: ${err.message}`);
   } finally {
     setBusy(false);
   }
+});
+
+btnOrgRange.addEventListener("click", () => {
+  if (!orgState.docId) return;
+  const raw = (orgRangeInput.value || "").trim();
+  if (!raw) return showToast("Escribe un rango, ej: 1-3, 5");
+  const picked = [];
+  for (const part of raw.split(",")) {
+    const seg = part.trim();
+    if (!seg) continue;
+    if (seg.includes("-")) {
+      const [aStr, bStr] = seg.split("-");
+      const a = parseInt(aStr, 10);
+      const b = parseInt(bStr, 10);
+      if (!isNaN(a) && !isNaN(b)) {
+        const step = a <= b ? 1 : -1;
+        for (let n = a; step > 0 ? n <= b : n >= b; n += step) {
+          if (n >= 1 && n <= orgState.totalPages) picked.push({ page: n, rotation: 0 });
+        }
+      }
+    } else {
+      const n = parseInt(seg, 10);
+      if (!isNaN(n) && n >= 1 && n <= orgState.totalPages) picked.push({ page: n, rotation: 0 });
+    }
+  }
+  if (!picked.length) return showToast(`Rango inválido. El PDF tiene ${orgState.totalPages} páginas.`);
+  orgState.pages = picked;
+  renderOrgGrid();
+  showToast(`Se seleccionaron ${picked.length} página(s).`);
+});
+
+btnOrgReset.addEventListener("click", () => {
+  if (!orgState.docId) return;
+  orgState.pages = Array.from({ length: orgState.totalPages }, (_, i) => ({ page: i + 1, rotation: 0 }));
+  orgRangeInput.value = "";
+  renderOrgGrid();
 });
 
 function renderOrgGrid() {
@@ -1353,3 +1525,57 @@ document.getElementById("btn-open-privacy").addEventListener("click", () => open
 document.getElementById("btn-open-terms").addEventListener("click", () => openLegal("terms"));
 document.getElementById("btn-close-legal").addEventListener("click", () => legalModal.classList.add("hidden"));
 document.getElementById("btn-ok-legal").addEventListener("click", () => legalModal.classList.add("hidden"));
+
+// ==================== TOOL: PROTEGER / DESBLOQUEAR PDF ====================
+let secMode = "protect";
+let secFile = null;
+const secInput = document.getElementById("sec-input");
+const secFilename = document.getElementById("sec-filename");
+const secPassword = document.getElementById("sec-password");
+const secPwLabel = document.getElementById("sec-pw-label");
+const btnRunSec = document.getElementById("btn-run-sec");
+
+document.querySelectorAll("[data-sectab]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-sectab]").forEach((t) => t.classList.remove("active"));
+    tab.classList.add("active");
+    secMode = tab.dataset.sectab;
+    secPwLabel.textContent = secMode === "protect" ? "Nueva contraseña para el PDF" : "Contraseña actual del PDF";
+    btnRunSec.textContent = secMode === "protect" ? "Proteger y descargar PDF" : "Desbloquear y descargar PDF";
+  });
+});
+
+secInput.addEventListener("change", (e) => {
+  secFile = e.target.files?.[0] || null;
+  e.target.value = "";
+  if (secFile) {
+    secFilename.textContent = `${secFile.name} (${formatBytes(secFile.size)})`;
+    btnRunSec.disabled = false;
+  }
+});
+
+btnRunSec.addEventListener("click", async () => {
+  if (!secFile) return;
+  const pw = secPassword.value.trim();
+  if (secMode === "protect" && !pw) return showToast("Escribe una contraseña para proteger el PDF.");
+  setBusy(true, secMode === "protect" ? "Cifrando PDF (AES-256)..." : "Desbloqueando PDF...");
+  try {
+    const fd = new FormData();
+    fd.append("file", secFile);
+    fd.append("password", pw);
+    const endpoint = secMode === "protect" ? "/api/tools/protect" : "/api/tools/unlock";
+    const res = await fetch(endpoint, { method: "POST", body: fd });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "No se pudo procesar el PDF");
+    }
+    const suffix = secMode === "protect" ? "_protegido.pdf" : "_desbloqueado.pdf";
+    downloadBlob(await res.blob(), secFile.name.replace(/\.pdf$/i, "") + suffix);
+    secPassword.value = "";
+    showToast(secMode === "protect" ? "¡PDF protegido con contraseña!" : "¡Contraseña eliminada correctamente!");
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  } finally {
+    setBusy(false);
+  }
+});

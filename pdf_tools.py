@@ -223,3 +223,35 @@ def pdf_to_docx(pdf_bytes: bytes, use_ocr: bool = True) -> bytes:
     out = io.BytesIO()
     word.save(out)
     return out.getvalue()
+
+
+def protect_pdf(pdf_bytes: bytes, password: str) -> bytes:
+    """Encrypt a PDF with AES-256 password protection."""
+    pw = (password or "").strip()
+    if not pw:
+        raise ValueError("Ingresa una contraseña válida.")
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+        if doc.is_encrypted:
+            raise ValueError("Este PDF ya está protegido con contraseña.")
+        buf = io.BytesIO()
+        doc.save(
+            buf,
+            encryption=fitz.PDF_ENCRYPT_AES_256,
+            user_pw=pw,
+            owner_pw=pw,
+            deflate=True,
+            garbage=3,
+        )
+        return buf.getvalue()
+
+
+def unlock_pdf(pdf_bytes: bytes, password: str) -> bytes:
+    """Remove password protection from an encrypted PDF using the provided password."""
+    pw = (password or "").strip()
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+        if doc.is_encrypted:
+            if not pw or not doc.authenticate(pw):
+                raise ValueError("Contraseña incorrecta. Verifica la clave del PDF.")
+        buf = io.BytesIO()
+        doc.save(buf, encryption=fitz.PDF_ENCRYPT_NONE, deflate=True, garbage=3)
+        return buf.getvalue()

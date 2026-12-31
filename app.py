@@ -27,6 +27,8 @@ from pdf_tools import (
     organize_pdf,
     pdf_to_docx,
     pdf_to_images_zip,
+    protect_pdf,
+    unlock_pdf,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -336,6 +338,42 @@ async def tool_pdf_to_word(
     return Response(
         content=docx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@app.post("/api/tools/protect")
+async def tool_protect(
+    file: UploadFile = File(...),
+    password: str = Form(...),
+):
+    raw = await _read_limited(file)
+    try:
+        out_bytes = protect_pdf(raw, password)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    safe_name = _safe_filename(file.filename or "documento", "_protegido", "pdf")
+    return Response(
+        content=out_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@app.post("/api/tools/unlock")
+async def tool_unlock(
+    file: UploadFile = File(...),
+    password: str = Form(""),
+):
+    raw = await _read_limited(file)
+    try:
+        out_bytes = unlock_pdf(raw, password)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    safe_name = _safe_filename(file.filename or "documento", "_desbloqueado", "pdf")
+    return Response(
+        content=out_bytes,
+        media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
     )
 

@@ -33,6 +33,7 @@
         <button class="nav-pill" data-view="compress">Comprimir</button>
         <button class="nav-pill" data-view="images">Imágenes</button>
         <button class="nav-pill" data-view="word">PDF a Word</button>
+        <button class="nav-pill" data-view="security">Contraseña</button>
       </nav>
     </div>
 
@@ -121,6 +122,14 @@
         <h3>PDF a Word (.docx)</h3>
         <p>Transforma PDFs digitales o escaneados (con OCR automático) en documentos editables.</p>
       </button>
+
+      <button class="tool-card accent-slate" data-goto="security">
+        <div class="tool-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h3>Proteger / Desbloquear</h3>
+        <p>Cifra un PDF con contraseña AES-256 o quita la clave de un documento protegido.</p>
+      </button>
     </div>
 
     <footer class="home-footer">
@@ -144,8 +153,15 @@
       <button id="btn-ocr-page" class="btn btn-accent" disabled>OCR Página</button>
       <button id="btn-ocr-all" class="btn btn-secondary" disabled>OCR Todo</button>
       <button id="btn-add-text" class="btn btn-secondary" disabled>+ Texto</button>
+      <label class="btn btn-secondary disabled-label" id="lbl-add-img" for="editor-img-input" title="Insertar logo, sello o imagen sobre la página">+ Imagen</label>
+      <input type="file" id="editor-img-input" accept="image/*" hidden />
       <button id="btn-cover-area" class="btn btn-secondary" disabled>Borrar zona</button>
       <button id="btn-sign-pdf" class="btn btn-violet" disabled>Firmar</button>
+
+      <div class="divider"></div>
+
+      <button id="btn-undo" class="btn-icon" disabled title="Deshacer (Ctrl+Z)">↶</button>
+      <button id="btn-redo" class="btn-icon" disabled title="Rehacer (Ctrl+Y)">↷</button>
 
       <div class="divider"></div>
 
@@ -316,6 +332,11 @@
           <label class="btn btn-secondary" for="org-input">Subir PDF</label>
           <input type="file" id="org-input" accept="application/pdf,.pdf" hidden />
           <span id="org-filename" class="muted">Ningún PDF cargado</span>
+          <div class="org-range-group">
+            <input type="text" id="org-range" class="input" placeholder="Rango ej: 1-3, 5" style="width:155px; padding:6px 10px;" disabled />
+            <button id="btn-org-range" class="btn btn-secondary" disabled>Extraer rango</button>
+            <button id="btn-org-reset" class="btn btn-ghost" disabled>Todas</button>
+          </div>
           <button id="btn-run-org" class="btn btn-primary" disabled style="margin-left:auto;">Guardar PDF organizado</button>
         </div>
         <div id="org-grid" class="org-grid"></div>
@@ -439,6 +460,37 @@
         </label>
         <div class="tool-footer">
           <button id="btn-run-word" class="btn btn-primary btn-lg" disabled>Convertir a Word (.docx)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VISTA 8: PROTEGER / DESBLOQUEAR PDF ==================== -->
+  <section id="view-security" class="view view-tool hidden">
+    <div class="tool-container">
+      <div class="tool-header">
+        <h2>Proteger y Desbloquear PDF</h2>
+        <p>Añade cifrado AES-256 con contraseña a tus PDFs o quita la clave de un archivo protegido.</p>
+      </div>
+      <div class="tool-card-panel">
+        <div class="seg-tabs">
+          <button class="seg-tab active" data-sectab="protect">🔒 Proteger PDF</button>
+          <button class="seg-tab" data-sectab="unlock">🔓 Quitar contraseña</button>
+        </div>
+
+        <label class="mini-dropzone" for="sec-input">
+          <strong id="sec-filename">Seleccionar archivo PDF</strong>
+          <span>Tus contraseñas nunca se guardan en el servidor</span>
+        </label>
+        <input type="file" id="sec-input" accept="application/pdf,.pdf" hidden />
+
+        <div class="field" style="margin-top:16px;">
+          <label for="sec-password" id="sec-pw-label">Nueva contraseña para el PDF</label>
+          <input type="password" id="sec-password" class="input" placeholder="Escribe la contraseña..." />
+        </div>
+
+        <div class="tool-footer">
+          <button id="btn-run-sec" class="btn btn-primary btn-lg" disabled>Proteger y descargar PDF</button>
         </div>
       </div>
     </div>
