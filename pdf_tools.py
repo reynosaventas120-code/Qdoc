@@ -325,23 +325,28 @@ async def pdf_to_audio_reader(
     voice_key: str = "es_mx_mujer",
     rate: str = "+0%",
     use_ocr: bool = True,
-    max_pages: int = 10,
-) -> Tuple[bytes, List[Dict[str, Any]], List[Dict[str, Any]]]:
+    start_page: int = 1,
+    end_page: int = 10,
+) -> Tuple[bytes, int, List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
-    Generate neural MP3 audio + exact per-line PDF bounding boxes & timestamps
-    so the frontend can open the PDF book and highlight each line in real time.
-    Returns (mp3_bytes, pages_info, segments).
+    Generate neural MP3 audio + exact per-line AND per-word PDF bounding boxes & timestamps
+    for any page range (up to 15 pages per batch).
+    Returns (mp3_bytes, total_pdf_pages, pages_info, segments).
     """
     pages_info: List[Dict[str, Any]] = []
     raw_lines: List[Dict[str, Any]] = []
     total_chars = 0
-    char_limit = 12000
+    char_limit = 14000
 
     with fitz.open(str(pdf_path)) as doc:
-        limit = min(len(doc), max_pages)
-        for idx in range(limit):
-            page = doc[idx]
-            page_num = idx + 1
+        total_pdf_pages = len(doc)
+        sp = max(1, min(total_pdf_pages, int(start_page or 1)))
+        ep = max(sp, min(total_pdf_pages, int(end_page or sp + 9)))
+        if ep - sp + 1 > 15:
+            ep = sp + 14
+
+        for page_num in range(sp, ep + 1):
+            page = doc[page_num - 1]
             pages_info.append(
                 {
                     "page": page_num,
@@ -353,28 +358,44 @@ async def pdf_to_audio_reader(
                 continue
 
             page_lines: List[Dict[str, Any]] = []
-            text_dict = page.get_text("dict")
-            for b in text_dict.get("blocks", []):
-                if b.get("type") != 0:
-                    continue
-                for line in b.get("lines", []):
-                    spans = line.get("spans", [])
-                    if not spans:
-                        continue
-                    txt = " ".join("".join(s.get("text", "") for s in spans).split()).strip()
+            raw_words = page.get_text("words")  # (x0, y0, x1, y1, word, block_no, line_no, word_no)
+            if raw_words:
+                grouped: Dict[Tuple[int, int], List[Any]] = {}
+                for w in raw_words:
+                    key = (int(w[5]), int(w[6]))
+                    grouped.setdefault(key, []).append(w)
+                for _, wlist in grouped.items():
+                    wlist.sort(key=lambda item: item[7])
+                    txt = " ".join(str(w[4]).strip() for w in wlist if str(w[4]).strip()).strip()
                     if not txt:
                         continue
-                    x0, y0, x1, y1 = line["bbox"]
+                    lx0 = min(w[0] for w in wlist)
+                    ly0 = min(w[1] for w in wlist)
+                    lx1 = max(w[2] for w in wlist)
+                    ly1 = max(w[3] for w in wlist)
+                    word_boxes = [
+                        {
+                            "x0": round(w[0], 2),
+                            "y0": round(w[1], 2),
+                            "x1": round(w[2], 2),
+                            "y1": round(w[3], 2),
+                            "text": str(w[4]).strip(),
+                        }
+                        for w in wlist
+                        if str(w[4]).strip()
+                    ]
                     page_lines.append(
                         {
                             "page": page_num,
-                            "x0": round(x0, 2),
-                            "y0": round(y0, 2),
-                            "x1": round(x1, 2),
-                            "y1": round(y1, 2),
+                            "x0": round(lx0, 2),
+                            "y0": round(ly0, 2),
+                            "x1": round(lx1, 2),
+                            "y1": round(ly1, 2),
                             "text": txt,
+                            "word_boxes": word_boxes,
                         }
                     )
+                page_lines.sort(key=lambda r: (round(r["y0"] / 8), r["x0"]))
 
             if not page_lines and use_ocr:
                 engine = get_ocr_engine()
@@ -392,14 +413,34 @@ async def pdf_to_audio_reader(
                             continue
                         xs = [pt[0] for pt in box]
                         ys = [pt[1] for pt in box]
+                        lx0, ly0, lx1, ly1 = min(xs) * sx, min(ys) * sy, max(xs) * sx, max(ys) * sy
+                        # Estimate horizontal slices per word across OCR line
+                        tokens = txt.split()
+                        total_len = sum(len(t) for t in tokens) + max(0, len(tokens) - 1) or 1
+                        cur_x = lx0
+                        line_w = max(1.0, lx1 - lx0)
+                        word_boxes = []
+                        for tok in tokens:
+                            tw = line_w * (len(tok) / total_len)
+                            word_boxes.append(
+                                {
+                                    "x0": round(cur_x, 2),
+                                    "y0": round(ly0, 2),
+                                    "x1": round(cur_x + tw, 2),
+                                    "y1": round(ly1, 2),
+                                    "text": tok,
+                                }
+                            )
+                            cur_x += tw + (line_w / total_len)
                         page_lines.append(
                             {
                                 "page": page_num,
-                                "x0": round(min(xs) * sx, 2),
-                                "y0": round(min(ys) * sy, 2),
-                                "x1": round(max(xs) * sx, 2),
-                                "y1": round(max(ys) * sy, 2),
+                                "x0": round(lx0, 2),
+                                "y0": round(ly0, 2),
+                                "x1": round(lx1, 2),
+                                "y1": round(ly1, 2),
                                 "text": txt,
+                                "word_boxes": word_boxes,
                             }
                         )
                     page_lines.sort(key=lambda r: (round(r["y0"] / 8), r["x0"]))
@@ -411,7 +452,7 @@ async def pdf_to_audio_reader(
                 total_chars += len(ln["text"]) + 1
 
     if not raw_lines:
-        raise ValueError("No se encontró texto legible en el PDF.")
+        raise ValueError("No se encontró texto legible en ese rango de páginas.")
 
     full_text = " ".join(ln["text"] for ln in raw_lines)
     voice = VOICE_OPTIONS.get(voice_key, VOICE_OPTIONS["es_mx_mujer"])
@@ -435,40 +476,49 @@ async def pdf_to_audio_reader(
     if not mp3_bytes:
         raise ValueError("No se pudo generar el audio del documento.")
 
-    # Align word boundaries sequentially to each PDF line
-    line_word_counts = [
-        max(1, len(re.findall(r"[0-9A-Za-zÁÉÍÓÚáéíóúÑñÜü]+", ln["text"])))
-        for ln in raw_lines
-    ]
-    total_expected_words = sum(line_word_counts) or 1
+    # Align word boundaries directly to each word box inside each line
+    total_word_boxes = sum(max(1, len(ln["word_boxes"])) for ln in raw_lines) or 1
     total_events = len(word_events)
 
     segments: List[Dict[str, Any]] = []
-    if total_events > 0:
-        cum_words = 0
-        for ln, wcount in zip(raw_lines, line_word_counts):
-            ev_start_idx = min(
-                total_events - 1,
-                int(round((cum_words / total_expected_words) * total_events)),
-            )
-            cum_words += wcount
-            ev_end_idx = min(
-                total_events - 1,
-                max(
-                    ev_start_idx,
-                    int(round((cum_words / total_expected_words) * total_events)) - 1,
-                ),
-            )
-            t0 = round(word_events[ev_start_idx][0], 3)
-            t1 = round(word_events[ev_end_idx][1], 3)
-            segments.append({**ln, "start": t0, "end": max(t0 + 0.15, t1)})
-    else:
-        # Proportional character fallback
-        est_total = max(1.0, total_chars / 15.0)
-        cur_t = 0.0
-        for ln in raw_lines:
-            d = est_total * (len(ln["text"]) / max(1, total_chars))
-            segments.append({**ln, "start": round(cur_t, 3), "end": round(cur_t + d, 3)})
-            cur_t += d
+    cum_w = 0
+    for ln in raw_lines:
+        wboxes = ln.get("word_boxes") or [
+            {"x0": ln["x0"], "y0": ln["y0"], "x1": ln["x1"], "y1": ln["y1"], "text": ln["text"]}
+        ]
+        words_timed: List[Dict[str, Any]] = []
+        if total_events > 0:
+            for wb in wboxes:
+                ev_idx = min(
+                    total_events - 1,
+                    int(round((cum_w / total_word_boxes) * total_events)),
+                )
+                ws, we = word_events[ev_idx]
+                words_timed.append({**wb, "start": round(ws, 3), "end": round(we, 3)})
+                cum_w += 1
+            t0 = words_timed[0]["start"]
+            t1 = max(t0 + 0.12, words_timed[-1]["end"])
+        else:
+            est_total = max(1.0, total_chars / 15.0)
+            t0 = round((cum_w / total_word_boxes) * est_total, 3)
+            cum_w += len(wboxes)
+            t1 = round((cum_w / total_word_boxes) * est_total, 3)
+            step = max(0.05, (t1 - t0) / max(1, len(wboxes)))
+            for j, wb in enumerate(wboxes):
+                words_timed.append({**wb, "start": round(t0 + j * step, 3), "end": round(t0 + (j + 1) * step, 3)})
 
-    return mp3_bytes, pages_info, segments
+        segments.append(
+            {
+                "page": ln["page"],
+                "x0": ln["x0"],
+                "y0": ln["y0"],
+                "x1": ln["x1"],
+                "y1": ln["y1"],
+                "text": ln["text"],
+                "start": t0,
+                "end": t1,
+                "words": words_timed,
+            }
+        )
+
+    return mp3_bytes, total_pdf_pages, pages_info, segments

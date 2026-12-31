@@ -1038,9 +1038,45 @@ body {
 }
 
 .voice-seg-box.speaking {
-  background: rgba(250, 204, 21, 0.46);
-  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.75), 0 4px 14px rgba(250, 204, 21, 0.35);
+  background: var(--hl-line, rgba(250, 204, 21, 0.24));
+  box-shadow: 0 0 0 1px var(--hl-border, rgba(234, 179, 8, 0.45));
 }
+
+.voice-word-hl {
+  position: absolute;
+  border-radius: 4px;
+  pointer-events: none;
+  background: var(--hl-word, rgba(250, 204, 21, 0.65));
+  box-shadow: 0 0 10px var(--hl-border, rgba(234, 179, 8, 0.55));
+  transition: left 0.08s linear, top 0.08s linear, width 0.08s linear, height 0.08s linear;
+  z-index: 6;
+}
+
+.voice-quick-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hl-palette {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.hl-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.hl-dot.active { border-color: var(--text); transform: scale(1.15); }
 
 /* Live Reading Avatar */
 .voice-avatar-card {

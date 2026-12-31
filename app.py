@@ -466,6 +466,8 @@ async def tool_pdf_to_audio_reader(
     voice: str = Form("es_mx_mujer"),
     rate: str = Form("+0%"),
     use_ocr: bool = Form(True),
+    start_page: int = Form(1),
+    end_page: int = Form(10),
 ):
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Por favor sube un archivo .pdf válido.")
@@ -477,8 +479,13 @@ async def tool_pdf_to_audio_reader(
     DOCS[doc_id] = {"doc_id": doc_id, "filename": file.filename, "path": str(pdf_dest)}
 
     try:
-        mp3_bytes, pages_info, segments = await pdf_to_audio_reader(
-            pdf_dest, voice_key=voice, rate=rate, use_ocr=use_ocr, max_pages=10
+        mp3_bytes, total_pdf_pages, pages_info, segments = await pdf_to_audio_reader(
+            pdf_dest,
+            voice_key=voice,
+            rate=rate,
+            use_ocr=use_ocr,
+            start_page=start_page,
+            end_page=end_page,
         )
     except Exception as exc:
         pdf_dest.unlink(missing_ok=True)
@@ -490,6 +497,7 @@ async def tool_pdf_to_audio_reader(
     return {
         "doc_id": doc_id,
         "filename": file.filename,
+        "total_pdf_pages": total_pdf_pages,
         "audio_url": f"/api/doc/{doc_id}/audio",
         "pages": pages_info,
         "segments": segments,

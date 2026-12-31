@@ -537,8 +537,8 @@
         </label>
         <input type="file" id="voice-input" accept="application/pdf,.pdf" hidden />
 
-        <div class="field-row" style="margin-top:16px;">
-          <div class="field">
+        <div class="field-row" style="margin-top:16px; flex-wrap:wrap;">
+          <div class="field" style="min-width:160px;">
             <label for="voice-speaker">Voz</label>
             <select id="voice-speaker" class="input">
               <option value="es_mx_mujer" selected>Español (México · Mujer)</option>
@@ -547,7 +547,7 @@
               <option value="en_us_mujer">Inglés (EE. UU. · Mujer)</option>
             </select>
           </div>
-          <div class="field">
+          <div class="field" style="min-width:130px;">
             <label for="voice-rate">Velocidad</label>
             <select id="voice-rate" class="input">
               <option value="-10%">Lenta (0.9x)</option>
@@ -556,6 +556,14 @@
               <option value="+20%">Rápida (1.2x)</option>
               <option value="+35%">Muy rápida (1.35x)</option>
             </select>
+          </div>
+          <div class="field" style="max-width:110px;">
+            <label for="voice-start-page">Desde pág.</label>
+            <input type="number" id="voice-start-page" class="input" min="1" value="1" />
+          </div>
+          <div class="field" style="max-width:110px;">
+            <label for="voice-end-page">Hasta pág.</label>
+            <input type="number" id="voice-end-page" class="input" min="1" value="10" />
           </div>
         </div>
 
@@ -636,7 +644,19 @@
             </div>
           </div>
 
-          <audio id="voice-audio" controls crossorigin="anonymous" style="flex:1; min-width:220px;"></audio>
+          <audio id="voice-audio" controls crossorigin="anonymous" style="flex:1; min-width:200px;"></audio>
+          <div class="voice-quick-controls">
+            <button id="btn-vseek-back" class="btn btn-secondary" style="padding:5px 9px; font-size:12px;" title="Retroceder 10 segundos">⏪ -10s</button>
+            <button id="btn-vseek-fwd" class="btn btn-secondary" style="padding:5px 9px; font-size:12px;" title="Avanzar 10 segundos">+10s ⏩</button>
+            <button id="btn-vzoom-out" class="btn-icon" title="Alejar libro">−</button>
+            <button id="btn-vzoom-in" class="btn-icon" title="Acercar libro">+</button>
+            <div class="hl-palette" title="Color del marcador">
+              <button class="hl-dot active" data-hl="yellow" style="background:#facc15"></button>
+              <button class="hl-dot" data-hl="green" style="background:#34d399"></button>
+              <button class="hl-dot" data-hl="cyan" style="background:#38bdf8"></button>
+              <button class="hl-dot" data-hl="pink" style="background:#f472b6"></button>
+            </div>
+          </div>
           <div class="voice-page-nav">
             <button id="btn-vpage-prev" class="btn-icon" title="Página anterior">←</button>
             <span id="voice-page-label" style="font-size:13px; font-weight:700; min-width:86px; text-align:center;">Pág. 1 / 1</span>

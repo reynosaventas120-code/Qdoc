@@ -1707,10 +1707,19 @@ const voiceReader = {
   audioUrl: "",
   pages: [],
   segments: [],
-  currentPage: 1,
+  currentPageIdx: 0,
   activeIdx: -1,
+  activeWordIdx: -1,
   scale: 1.18,
+  zoomMult: 1.0,
   rafId: null,
+};
+
+const HL_THEMES = {
+  yellow: { line: "rgba(250, 204, 21, 0.24)", word: "rgba(250, 204, 21, 0.65)", border: "rgba(234, 179, 8, 0.65)" },
+  green: { line: "rgba(52, 211, 153, 0.22)", word: "rgba(52, 211, 153, 0.60)", border: "rgba(16, 185, 129, 0.65)" },
+  cyan: { line: "rgba(56, 189, 248, 0.22)", word: "rgba(56, 189, 248, 0.60)", border: "rgba(14, 165, 233, 0.65)" },
+  pink: { line: "rgba(244, 114, 182, 0.22)", word: "rgba(244, 114, 182, 0.58)", border: "rgba(236, 72, 153, 0.65)" },
 };
 
 const voiceInput = document.getElementById("voice-input");
@@ -1726,6 +1735,48 @@ const voiceHighlightLayer = document.getElementById("voice-highlight-layer");
 const btnDownloadMp3 = document.getElementById("btn-download-mp3");
 const btnVPagePrev = document.getElementById("btn-vpage-prev");
 const btnVPageNext = document.getElementById("btn-vpage-next");
+const voiceStartPageInput = document.getElementById("voice-start-page");
+const voiceEndPageInput = document.getElementById("voice-end-page");
+let voiceWordHlEl = null;
+
+document.querySelectorAll(".hl-dot").forEach((dot) => {
+  dot.addEventListener("click", () => {
+    document.querySelectorAll(".hl-dot").forEach((d) => d.classList.remove("active"));
+    dot.classList.add("active");
+    const theme = HL_THEMES[dot.dataset.hl] || HL_THEMES.yellow;
+    voiceReaderPanel.style.setProperty("--hl-line", theme.line);
+    voiceReaderPanel.style.setProperty("--hl-word", theme.word);
+    voiceReaderPanel.style.setProperty("--hl-border", theme.border);
+  });
+});
+
+document.getElementById("btn-vseek-back").addEventListener("click", () => {
+  voiceAudio.currentTime = Math.max(0, voiceAudio.currentTime - 10);
+  syncVoiceHighlight();
+});
+document.getElementById("btn-vseek-fwd").addEventListener("click", () => {
+  voiceAudio.currentTime = Math.min(voiceAudio.duration || 99999, voiceAudio.currentTime + 10);
+  syncVoiceHighlight();
+});
+document.getElementById("btn-vzoom-in").addEventListener("click", () => {
+  voiceReader.zoomMult = Math.min(1.65, voiceReader.zoomMult + 0.15);
+  renderVoicePageByIdx(voiceReader.currentPageIdx);
+});
+document.getElementById("btn-vzoom-out").addEventListener("click", () => {
+  voiceReader.zoomMult = Math.max(0.65, voiceReader.zoomMult - 0.15);
+  renderVoicePageByIdx(voiceReader.currentPageIdx);
+});
+
+window.addEventListener("keydown", (e) => {
+  if (views.voice.classList.contains("hidden") || voiceReaderPanel.classList.contains("hidden")) return;
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  if (e.code === "Space") {
+    e.preventDefault();
+    if (voiceAudio.paused) voiceAudio.play().catch(() => {});
+    else voiceAudio.pause();
+  }
+});
 
 // Avatar elements & Web Audio lip-sync analyzer
 const avCard = document.getElementById("voice-avatar-card");
@@ -1856,30 +1907,35 @@ voiceInput.addEventListener("change", (e) => {
   }
 });
 
-function renderVoicePage(pageNum) {
+function renderVoicePageByIdx(idx) {
   if (!voiceReader.docId || !voiceReader.pages.length) return;
-  const clamped = Math.max(1, Math.min(voiceReader.pages.length, pageNum));
-  voiceReader.currentPage = clamped;
-  const pInfo = voiceReader.pages[clamped - 1];
+  const clampedIdx = Math.max(0, Math.min(voiceReader.pages.length - 1, idx));
+  voiceReader.currentPageIdx = clampedIdx;
+  const pInfo = voiceReader.pages[clampedIdx];
+  const pageNum = pInfo.page;
 
-  // Fit nicely inside container width (max ~760px)
   const maxW = Math.min(760, window.innerWidth - 80);
-  const scale = Math.min(1.35, maxW / Math.max(1, pInfo.width));
+  const baseScale = Math.min(1.35, maxW / Math.max(1, pInfo.width));
+  const scale = baseScale * voiceReader.zoomMult;
   voiceReader.scale = scale;
 
   voiceBookStage.style.width = `${Math.round(pInfo.width * scale)}px`;
   voiceBookStage.style.height = `${Math.round(pInfo.height * scale)}px`;
-  voicePageImg.src = `/api/doc/${voiceReader.docId}/page/${clamped}/image?dpi=150`;
-  voicePageLabel.textContent = `Pág. ${clamped} / ${voiceReader.pages.length}`;
-  btnVPagePrev.disabled = clamped <= 1;
-  btnVPageNext.disabled = clamped >= voiceReader.pages.length;
+  voicePageImg.src = `/api/doc/${voiceReader.docId}/page/${pageNum}/image?dpi=150`;
+  voicePageLabel.textContent = `Pág. ${pageNum} (${clampedIdx + 1}/${voiceReader.pages.length})`;
+  btnVPagePrev.disabled = clampedIdx <= 0;
+  btnVPageNext.disabled = clampedIdx >= voiceReader.pages.length - 1;
 
   voiceHighlightLayer.innerHTML = "";
-  voiceReader.segments.forEach((seg, idx) => {
-    if (seg.page !== clamped) return;
+  voiceWordHlEl = document.createElement("div");
+  voiceWordHlEl.className = "voice-word-hl hidden";
+  voiceHighlightLayer.appendChild(voiceWordHlEl);
+
+  voiceReader.segments.forEach((seg, sIdx) => {
+    if (seg.page !== pageNum) return;
     const box = document.createElement("div");
-    box.className = "voice-seg-box" + (idx === voiceReader.activeIdx ? " speaking" : "");
-    box.dataset.idx = String(idx);
+    box.className = "voice-seg-box" + (sIdx === voiceReader.activeIdx ? " speaking" : "");
+    box.dataset.idx = String(sIdx);
     const pad = 2.0;
     box.style.left = `${(seg.x0 - pad) * scale}px`;
     box.style.top = `${(seg.y0 - pad) * scale}px`;
@@ -1909,25 +1965,42 @@ function syncVoiceHighlight() {
     if (t >= s.start) foundIdx = i;
   }
 
-  if (foundIdx === voiceReader.activeIdx) return;
-  voiceReader.activeIdx = foundIdx;
-
   if (foundIdx >= 0) {
     const seg = voiceReader.segments[foundIdx];
-    voiceCaptionBar.textContent = seg.text;
+    if (foundIdx !== voiceReader.activeIdx) {
+      voiceReader.activeIdx = foundIdx;
+      voiceCaptionBar.textContent = seg.text;
 
-    // Auto-flip book page when reading moves to another page
-    if (seg.page !== voiceReader.currentPage) {
-      renderVoicePage(seg.page);
+      const targetPageIdx = voiceReader.pages.findIndex((p) => p.page === seg.page);
+      if (targetPageIdx >= 0 && targetPageIdx !== voiceReader.currentPageIdx) {
+        renderVoicePageByIdx(targetPageIdx);
+      }
+
+      voiceHighlightLayer.querySelectorAll(".voice-seg-box").forEach((el) => {
+        const isCur = Number(el.dataset.idx) === foundIdx;
+        el.classList.toggle("speaking", isCur);
+        if (isCur) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      });
     }
 
-    voiceHighlightLayer.querySelectorAll(".voice-seg-box").forEach((el) => {
-      const isCur = Number(el.dataset.idx) === foundIdx;
-      el.classList.toggle("speaking", isCur);
-      if (isCur) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
+    // Word-by-word highlight inside the active line
+    const words = seg.words || [];
+    if (words.length && voiceWordHlEl && voiceReader.pages[voiceReader.currentPageIdx]?.page === seg.page) {
+      let wIdx = 0;
+      for (let j = 0; j < words.length; j++) {
+        if (t >= words[j].start - 0.03) wIdx = j;
+        else break;
       }
-    });
+      const w = words[wIdx];
+      const sc = voiceReader.scale;
+      voiceWordHlEl.classList.remove("hidden");
+      voiceWordHlEl.style.left = `${(w.x0 - 1.5) * sc}px`;
+      voiceWordHlEl.style.top = `${(w.y0 - 1.5) * sc}px`;
+      voiceWordHlEl.style.width = `${Math.max(10, (w.x1 - w.x0 + 3) * sc)}px`;
+      voiceWordHlEl.style.height = `${Math.max(10, (w.y1 - w.y0 + 3) * sc)}px`;
+    }
   }
 }
 
@@ -1957,18 +2030,20 @@ voiceAudio.addEventListener("ended", () => {
   animateAvatarFrame(false);
 });
 
-btnVPagePrev.addEventListener("click", () => renderVoicePage(voiceReader.currentPage - 1));
-btnVPageNext.addEventListener("click", () => renderVoicePage(voiceReader.currentPage + 1));
+btnVPagePrev.addEventListener("click", () => renderVoicePageByIdx(voiceReader.currentPageIdx - 1));
+btnVPageNext.addEventListener("click", () => renderVoicePageByIdx(voiceReader.currentPageIdx + 1));
 
 btnRunVoice.addEventListener("click", async () => {
   if (!voiceFile) return;
-  setBusy(true, "Abriendo libro y sincronizando voz línea por línea...");
+  setBusy(true, "Abriendo libro y sincronizando voz palabra por palabra...");
   try {
     const fd = new FormData();
     fd.append("file", voiceFile);
     fd.append("voice", document.getElementById("voice-speaker").value);
     fd.append("rate", document.getElementById("voice-rate").value);
     fd.append("use_ocr", document.getElementById("voice-use-ocr").checked ? "true" : "false");
+    fd.append("start_page", voiceStartPageInput.value || "1");
+    fd.append("end_page", voiceEndPageInput.value || "10");
     const res = await fetch("/api/tools/pdf-to-audio-reader", { method: "POST", body: fd });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -1981,15 +2056,16 @@ btnRunVoice.addEventListener("click", async () => {
     voiceReader.pages = data.pages || [];
     voiceReader.segments = data.segments || [];
     voiceReader.activeIdx = -1;
+    voiceReader.zoomMult = 1.0;
 
     voiceAudio.src = data.audio_url;
     updateAvatarAppearance(document.getElementById("voice-speaker").value);
     animateAvatarFrame(false);
     voiceReaderPanel.classList.remove("hidden");
-    renderVoicePage(1);
+    renderVoicePageByIdx(0);
     voiceReaderPanel.scrollIntoView({ behavior: "smooth", block: "start" });
     voiceAudio.play().catch(() => {});
-    showToast("¡Libro abierto! Se irá subrayando automáticamente lo que lee.");
+    showToast(`¡Libro abierto! Leyendo ${voiceReader.pages.length} pág. (de ${data.total_pdf_pages}) palabra por palabra.`);
   } catch (err) {
     showToast(`Error: ${err.message}`);
   } finally {
