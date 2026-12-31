@@ -580,63 +580,13 @@
       <!-- Lector visual sincronizado -->
       <div id="voice-reader-panel" class="voice-reader-panel hidden">
         <div class="voice-sticky-bar">
-          <div class="voice-avatar-card" id="voice-avatar-card" title="Avatar lector en vivo">
-            <svg id="reader-avatar-svg" viewBox="0 0 120 120" width="76" height="76" aria-label="Avatar leyendo">
-              <defs>
-                <linearGradient id="avBg" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#4f46e5"/>
-                  <stop offset="100%" stop-color="#06b6d4"/>
-                </linearGradient>
-              </defs>
-              <circle cx="60" cy="60" r="56" fill="url(#avBg)"/>
-              <!-- Shoulders -->
-              <path d="M22 108c4-18 18-26 38-26s34 8 38 26" fill="#1e293b"/>
-              <!-- Back hair (female only) -->
-              <path id="av-hair-back" d="M29 44c0-20 13-30 31-30s31 10 31 30v26c0 8-6 12-12 12H41c-6 0-12-4-12-12V44z" fill="#3b2618"/>
-              <!-- Head group (gentle breathing/nodding) -->
-              <g id="av-head">
-                <!-- Ears -->
-                <circle cx="34" cy="54" r="5.5" fill="#f5c6a5"/>
-                <circle cx="86" cy="54" r="5.5" fill="#f5c6a5"/>
-                <!-- Face -->
-                <rect x="35" y="25" width="50" height="54" rx="23" fill="#fbd3b6"/>
-                <!-- Front hair -->
-                <path id="av-hair-front" d="M34 45c1-16 12-24 26-24s25 8 26 24c-6-8-14-11-26-11s-20 3-26 11z" fill="#3b2618"/>
-                <!-- Eyebrows -->
-                <path d="M44 43q4-2.5 8 0" stroke="#3b2618" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-                <path d="M68 43q4-2.5 8 0" stroke="#3b2618" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-                <!-- Eyes -->
-                <g id="av-eyes">
-                  <ellipse cx="48" cy="51" rx="4.2" ry="4.5" fill="#ffffff"/>
-                  <ellipse cx="72" cy="51" rx="4.2" ry="4.5" fill="#ffffff"/>
-                  <circle id="av-pupil-l" cx="48" cy="52" r="2.3" fill="#0f172a"/>
-                  <circle id="av-pupil-r" cx="72" cy="52" r="2.3" fill="#0f172a"/>
-                </g>
-                <!-- Eyelids for blinking -->
-                <g id="av-eyelids" opacity="0">
-                  <path d="M43.5 51q4.5 2.5 9 0" stroke="#3b2618" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-                  <path d="M67.5 51q4.5 2.5 9 0" stroke="#3b2618" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-                </g>
-                <!-- Cheeks -->
-                <ellipse cx="42" cy="59" rx="4" ry="2.2" fill="#f472b6" opacity="0.32"/>
-                <ellipse cx="78" cy="59" rx="4" ry="2.2" fill="#f472b6" opacity="0.32"/>
-                <!-- Animated Mouth (lip-sync) -->
-                <ellipse id="av-mouth" cx="60" cy="65" rx="6.5" ry="1.8" fill="#7f1d1d"/>
-              </g>
-              <!-- Open Book held in front -->
-              <g id="av-book">
-                <path d="M26 86 L58 92 L58 112 L26 106 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
-                <path d="M94 86 L62 92 L62 112 L94 106 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-                <path d="M58 92 L62 92 L62 112 L58 112 Z" fill="#4f46e5"/>
-                <!-- Little book lines -->
-                <path d="M32 93 L52 96 M32 98 L52 101 M68 96 L88 93 M68 101 L88 98" stroke="#94a3b8" stroke-width="1.4" stroke-linecap="round"/>
-                <!-- Hands -->
-                <circle cx="28" cy="96" r="4.5" fill="#fbd3b6"/>
-                <circle cx="92" cy="96" r="4.5" fill="#fbd3b6"/>
-              </g>
-            </svg>
+          <div class="voice-avatar-card" id="voice-avatar-card" title="Mascota 3D lectora en vivo">
+            <div class="av-3d-wrap" id="av-3d-wrap">
+              <img src="/static/avatar_idle.jpg" id="av-img-idle" class="av-3d-img" alt="Mascota QDoc leyendo" />
+              <img src="/static/avatar_talk.jpg" id="av-img-talk" class="av-3d-img av-3d-talk" alt="Mascota QDoc hablando" />
+            </div>
             <div class="voice-avatar-status">
-              <strong id="av-name">Sofía · Lectora</strong>
+              <strong id="av-name">QDoc · Lector 3D</strong>
               <span id="av-state-lbl" class="muted">En pausa</span>
               <div class="av-eq" id="av-eq">
                 <span></span><span></span><span></span><span></span>

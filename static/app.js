@@ -1799,16 +1799,10 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// Avatar elements & Web Audio lip-sync analyzer
+// 3D Mascot Avatar elements & Web Audio lip-sync analyzer
 const avCard = document.getElementById("voice-avatar-card");
-const avMouth = document.getElementById("av-mouth");
-const avHead = document.getElementById("av-head");
-const avPupilL = document.getElementById("av-pupil-l");
-const avPupilR = document.getElementById("av-pupil-r");
-const avEyes = document.getElementById("av-eyes");
-const avEyelids = document.getElementById("av-eyelids");
-const avHairBack = document.getElementById("av-hair-back");
-const avHairFront = document.getElementById("av-hair-front");
+const avWrap = document.getElementById("av-3d-wrap");
+const avImgTalk = document.getElementById("av-img-talk");
 const avNameEl = document.getElementById("av-name");
 const avStateLbl = document.getElementById("av-state-lbl");
 const avEqBars = document.querySelectorAll("#av-eq span");
@@ -1836,45 +1830,21 @@ function ensureVoiceAnalyser() {
 }
 
 function updateAvatarAppearance(voiceKey) {
-  const isMale = voiceKey === "es_mx_hombre";
-  if (avHairBack) avHairBack.style.display = isMale ? "none" : "block";
-  if (avHairFront) {
-    avHairFront.setAttribute("fill", isMale ? "#1e293b" : "#3b2618");
-  }
-  if (avNameEl) {
-    const names = {
-      es_mx_mujer: "Sofía · Lectora",
-      es_mx_hombre: "Jorge · Lector",
-      es_es_mujer: "Elvira · Lectora",
-      en_us_mujer: "Aria · Reader",
-    };
-    avNameEl.textContent = names[voiceKey] || "QDoc · Lector";
-  }
+  if (!avNameEl) return;
+  const names = {
+    es_mx_mujer: "QDoc · Voz MX (M)",
+    es_mx_hombre: "QDoc · Voz MX (H)",
+    es_es_mujer: "QDoc · Voz ES",
+    en_us_mujer: "QDoc · Voice EN",
+  };
+  avNameEl.textContent = names[voiceKey] || "QDoc · Lector 3D";
 }
 
-// Natural periodic blink
-setInterval(() => {
-  if (!avEyes || !avEyelids || voiceReaderPanel.classList.contains("hidden")) return;
-  avEyes.setAttribute("opacity", "0");
-  avEyelids.setAttribute("opacity", "1");
-  setTimeout(() => {
-    avEyes.setAttribute("opacity", "1");
-    avEyelids.setAttribute("opacity", "0");
-  }, 130);
-}, 3800);
-
 function animateAvatarFrame(isPlaying) {
-  if (!avMouth || !avHead) return;
+  if (!avWrap || !avImgTalk) return;
   if (!isPlaying) {
-    avMouth.setAttribute("ry", "1.8");
-    avMouth.setAttribute("rx", "6.5");
-    avHead.setAttribute("transform", "translate(0, 0)");
-    if (avPupilL && avPupilR) {
-      avPupilL.setAttribute("cx", "48");
-      avPupilL.setAttribute("cy", "51");
-      avPupilR.setAttribute("cx", "72");
-      avPupilR.setAttribute("cy", "51");
-    }
+    avImgTalk.style.opacity = "0";
+    avWrap.style.transform = "scale(1) rotate(0deg)";
     avEqBars.forEach((bar) => (bar.style.height = "3px"));
     if (avCard) avCard.classList.remove("reading");
     if (avStateLbl) avStateLbl.textContent = "En pausa";
@@ -1885,32 +1855,22 @@ function animateAvatarFrame(isPlaying) {
   if (avStateLbl) avStateLbl.textContent = "Leyendo libro...";
 
   const now = performance.now() / 1000;
-  let energy = 0.35 + 0.35 * Math.abs(Math.sin(now * 11));
+  let energy = 0.35 + 0.45 * Math.abs(Math.sin(now * 10));
   if (avAnalyser && avDataArr) {
     avAnalyser.getByteFrequencyData(avDataArr);
     let sum = 0;
     for (let i = 1; i < 12; i++) sum += avDataArr[i];
-    energy = Math.min(1, sum / (11 * 135));
+    energy = Math.min(1, sum / (11 * 110));
   }
 
-  // Lip-sync mouth opening from live audio energy
-  const ry = (1.6 + energy * 5.8).toFixed(1);
-  const rx = (5.8 + energy * 2.4).toFixed(1);
-  avMouth.setAttribute("ry", ry);
-  avMouth.setAttribute("rx", rx);
+  // Smooth real-time lip-sync crossfade between closed & open 3D mascot mouth
+  const talkOpacity = energy > 0.16 ? Math.min(1, (energy - 0.12) * 1.9) : 0;
+  avImgTalk.style.opacity = talkOpacity.toFixed(2);
 
-  // Subtle reading nod
-  const nodY = (Math.sin(now * 3.2) * 1.6).toFixed(2);
-  avHead.setAttribute("transform", `translate(0, ${nodY})`);
-
-  // Eyes look down at the book and scan left-to-right across each line
-  const scanX = Math.sin(now * 2.2) * 2.1;
-  if (avPupilL && avPupilR) {
-    avPupilL.setAttribute("cx", (48 + scanX).toFixed(1));
-    avPupilL.setAttribute("cy", "53.2");
-    avPupilR.setAttribute("cx", (72 + scanX).toFixed(1));
-    avPupilR.setAttribute("cy", "53.2");
-  }
+  // Subtle expressive 3D breathing + gentle reading tilt
+  const tilt = (Math.sin(now * 2.4) * 2.2).toFixed(2);
+  const scale = (1.0 + energy * 0.035).toFixed(3);
+  avWrap.style.transform = `scale(${scale}) rotate(${tilt}deg)`;
 
   // Equalizer bars
   avEqBars.forEach((bar, i) => {
