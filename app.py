@@ -75,7 +75,7 @@ async def lifespan(app: FastAPI):
         task.cancel()
 
 
-app = FastAPI(title="FolioStudio — Suite PDF + OCR", version="2.1.0", lifespan=lifespan)
+app = FastAPI(title="QDoc — Suite PDF + OCR", version="2.2.0", lifespan=lifespan)
 
 
 def _safe_filename(name: str, suffix: str, ext: str) -> str:

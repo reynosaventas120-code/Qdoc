@@ -1,4 +1,4 @@
-# FolioStudio — Suite PDF + OCR
+# QDoc — Suite PDF + OCR
 
 Suite web moderna para editar PDFs escaneados con **OCR local gratuito**, firmar documentos, unir, dividir/rotar, comprimir, convertir imágenes ↔ PDF y exportar PDF a Word (`.docx`).
 

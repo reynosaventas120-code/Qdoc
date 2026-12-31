@@ -6,7 +6,7 @@ const themeLabel = document.getElementById("theme-label");
 
 function applyTheme(theme) {
   htmlEl.setAttribute("data-theme", theme);
-  localStorage.setItem("foliostudio_theme", theme);
+  localStorage.setItem("qdoc_theme", theme);
   if (theme === "dark") {
     themeIcon.textContent = "☀️";
     themeLabel.textContent = "Claro";
@@ -16,7 +16,7 @@ function applyTheme(theme) {
   }
 }
 
-applyTheme(localStorage.getItem("foliostudio_theme") || "light");
+applyTheme(localStorage.getItem("qdoc_theme") || "light");
 btnTheme.addEventListener("click", () => {
   const next = htmlEl.getAttribute("data-theme") === "dark" ? "light" : "dark";
   applyTheme(next);
@@ -1507,14 +1507,14 @@ function openLegal(type) {
   if (type === "privacy") {
     legalTitle.textContent = "Política de Privacidad";
     legalBody.innerHTML = `
-      <p><strong>Tus documentos son privados.</strong> Todos los archivos PDF e imágenes que subes a FolioStudio se procesan únicamente para realizar la edición, OCR o conversión que solicitaste.</p>
+      <p><strong>Tus documentos son privados.</strong> Todos los archivos PDF e imágenes que subes a QDoc se procesan únicamente para realizar la edición, OCR o conversión que solicitaste.</p>
       <p><strong>Eliminación automática:</strong> los archivos temporales se borran automáticamente del servidor a los 30 minutos y nunca se venden ni comparten con terceros.</p>
       <p><strong>Preferencias locales:</strong> solo guardamos tu tema elegido (claro u oscuro) en el navegador.</p>
     `;
   } else {
     legalTitle.textContent = "Términos de Uso";
     legalBody.innerHTML = `
-      <p>FolioStudio ofrece herramientas gratuitas de edición, OCR y transformación de PDFs con un límite de 25 MB por archivo para garantizar la velocidad del servicio.</p>
+      <p>QDoc ofrece herramientas gratuitas de edición, OCR y transformación de PDFs con un límite de 25 MB por archivo para garantizar la velocidad del servicio.</p>
       <p>El usuario es responsable del contenido de los documentos que procesa y declara contar con los derechos necesarios para editarlos o convertirlos.</p>
     `;
   }

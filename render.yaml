@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: foliostudio-pdf-ocr
+    name: qdoc-pdf-ocr
     runtime: docker
     plan: free
     healthCheckPath: /api/health

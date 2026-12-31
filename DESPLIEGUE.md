@@ -1,4 +1,4 @@
-# Cómo subir FolioStudio a internet (Gratis o bajo costo)
+# Cómo subir QDoc a internet (Gratis o bajo costo)
 
 Tu proyecto ya está empaquetado con **Docker** (`Dockerfile`), fuentes abiertas instaladas para Linux, límite de 25 MB y borrado automático cada 30 minutos.
 
@@ -7,7 +7,7 @@ Tu proyecto ya está empaquetado con **Docker** (`Dockerfile`), fuentes abiertas
 2. Crea una cuenta gratuita en [Render.com](https://render.com) conectada con tu GitHub.
 3. Haz clic en **New + → Web Service** (o **Blueprint** para detectar `render.yaml` automáticamente).
 4. Selecciona tu repositorio y pulsa **Deploy**.
-5. En ~3–5 minutos te dará una URL pública lista para poner en tu bio de TikTok (por ejemplo `https://foliostudio.onrender.com`).
+5. En ~3–5 minutos te dará una URL pública lista para poner en tu bio de TikTok (por ejemplo `https://qdoc-pdf-ocr.onrender.com`).
 
 > Nota: El plan gratuito de Render tiene 512 MB de RAM y se duerme tras 15 min sin visitas. Cuando empieces a recibir tráfico real de TikTok, pasar a un plan de ~\$5–\$7 USD/mes (en Railway, Render Starter o un VPS con 2 GB de RAM) hará que el OCR sea mucho más rápido y sin pausas.
 
