@@ -36,7 +36,11 @@
       </nav>
     </div>
 
-    <div class="nav-right">
+    <div class="nav-right" style="display:flex; align-items:center; gap:8px;">
+      <button id="btn-open-feedback" class="theme-toggle" title="Ayúdanos a mejorar QDoc">
+        <span>💡</span>
+        <span>Sugerir mejora</span>
+      </button>
       <button id="btn-theme" class="theme-toggle" title="Cambiar entre modo claro y oscuro">
         <span id="theme-icon">🌙</span>
         <span id="theme-label">Oscuro</span>
@@ -514,6 +518,54 @@
       <div class="modal-footer">
         <button id="btn-cancel-sig" class="btn btn-secondary">Cancelar</button>
         <button id="btn-apply-sig" class="btn btn-primary">Colocar firma en la página</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: SUGERIR MEJORA ==================== -->
+  <div id="feedback-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>💡 Ayúdanos a mejorar QDoc</h3>
+        <button id="btn-close-fb" class="btn-icon">✕</button>
+      </div>
+      <p class="muted" style="font-size:13px;">¿Qué función te falta o qué podemos mejorar? Leemos todas las sugerencias.</p>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="fb-category">Tipo</label>
+          <select id="fb-category" class="input">
+            <option value="Nueva herramienta">Pedir nueva herramienta</option>
+            <option value="Mejora de función">Mejorar algo existente</option>
+            <option value="Reportar error">Reportar un error</option>
+            <option value="Diseño">Diseño / Facilidad de uso</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Calificación</label>
+          <div class="star-row" id="fb-stars">
+            <button type="button" class="star-btn active" data-star="1">★</button>
+            <button type="button" class="star-btn active" data-star="2">★</button>
+            <button type="button" class="star-btn active" data-star="3">★</button>
+            <button type="button" class="star-btn active" data-star="4">★</button>
+            <button type="button" class="star-btn active" data-star="5">★</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="fb-message">Tu idea o comentario</label>
+        <textarea id="fb-message" rows="3" class="input textarea" placeholder="Ej. Me gustaría poder convertir PDF a Excel o agregar números de página..."></textarea>
+      </div>
+
+      <div class="field">
+        <label for="fb-contact">Tu correo o @TikTok (opcional, para avisarte cuando salga)</label>
+        <input type="text" id="fb-contact" class="input" placeholder="Opcional" />
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-cancel-fb" class="btn btn-secondary">Cancelar</button>
+        <button id="btn-send-fb" class="btn btn-primary">Enviar sugerencia</button>
       </div>
     </div>
   </div>

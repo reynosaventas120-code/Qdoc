@@ -1,9 +1,11 @@
 import asyncio
+import json
 import os
 import re
 import time
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -34,7 +36,13 @@ from pdf_tools import (
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = BASE_DIR / "uploads"
 STATIC_DIR = BASE_DIR / "static"
+DATA_DIR = BASE_DIR / "data"
 UPLOAD_DIR.mkdir(exist_ok=True)
+DATA_DIR.mkdir(exist_ok=True)
+
+FEEDBACK_FILE = DATA_DIR / "feedback.json"
+STATS_FILE = DATA_DIR / "stats.json"
+ADMIN_KEY = os.environ.get("ADMIN_KEY", "qdoc2026")
 
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "25"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
@@ -116,6 +124,40 @@ class ExportRequest(BaseModel):
     filename: str = "documento_editado.pdf"
 
 
+def _read_json(path: Path, default: Any) -> Any:
+    if not path.exists():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def track_tool(tool_name: str) -> None:
+    """Increment anonymous usage counter for a tool."""
+    try:
+        stats = _read_json(STATS_FILE, {"tools": {}, "total_actions": 0})
+        stats.setdefault("tools", {})
+        stats["tools"][tool_name] = int(stats["tools"].get(tool_name, 0)) + 1
+        stats["total_actions"] = int(stats.get("total_actions", 0)) + 1
+        stats["updated_at"] = datetime.now(timezone.utc).isoformat()
+        _write_json(STATS_FILE, stats)
+    except Exception:
+        pass
+
+
+class FeedbackRequest(BaseModel):
+    category: str = "Nueva herramienta"
+    rating: int = 5
+    message: str
+    contact: str = ""
+    current_view: str = "home"
+
+
 class OrganizeRequest(BaseModel):
     pages: List[Dict[str, int]]
     filename: str = "documento_organizado.pdf"
@@ -190,6 +232,7 @@ def get_native_text(doc_id: str, page_num: int):
         blocks = extract_native_blocks(pdf_path, page_num)
     except IndexError:
         raise HTTPException(status_code=404, detail="Número de página inválido.")
+    track_tool("ocr")
     return {"page": page_num, "blocks": blocks}
 
 
@@ -206,6 +249,7 @@ def ocr_page(
         raise HTTPException(status_code=404, detail="Número de página inválido.")
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Error al ejecutar OCR: {exc}")
+    track_tool("ocr")
     return {"page": page_num, "blocks": blocks}
 
 
@@ -222,6 +266,7 @@ def export_pdf(doc_id: str, payload: ExportRequest):
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Error al generar el PDF: {exc}")
 
+    track_tool("editor_export")
     safe_name = _safe_filename(payload.filename, "_editado", "pdf")
     return Response(
         content=pdf_bytes,
@@ -242,6 +287,7 @@ async def tool_merge(files: List[UploadFile] = File(...)):
         out_bytes = merge_pdfs(raw_list)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"No se pudieron unir los PDFs: {exc}")
+    track_tool("merge")
     return Response(
         content=out_bytes,
         media_type="application/pdf",
@@ -256,6 +302,7 @@ def tool_organize(doc_id: str, payload: OrganizeRequest):
         out_bytes = organize_pdf(pdf_path, payload.pages)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Error al organizar páginas: {exc}")
+    track_tool("organize")
     safe_name = _safe_filename(payload.filename, "_organizado", "pdf")
     return Response(
         content=out_bytes,
@@ -275,6 +322,7 @@ async def tool_compress(
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Error al comprimir el PDF: {exc}")
 
+    track_tool("compress")
     saved_pct = round(max(0.0, (1 - new_size / max(1, orig_size)) * 100), 1)
     safe_name = _safe_filename(file.filename or "documento", "_comprimido", "pdf")
     return Response(
@@ -298,6 +346,7 @@ async def tool_images_to_pdf(files: List[UploadFile] = File(...)):
         out_bytes = images_to_pdf(raw_list)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Error al convertir imágenes: {exc}")
+    track_tool("images_to_pdf")
     return Response(
         content=out_bytes,
         media_type="application/pdf",
@@ -316,6 +365,7 @@ async def tool_pdf_to_images(
         zip_bytes = pdf_to_images_zip(raw, fmt=fmt, dpi=max(72, min(300, dpi)))
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Error al convertir PDF a imágenes: {exc}")
+    track_tool("pdf_to_images")
     safe_name = _safe_filename(file.filename or "documento", "_imagenes", "zip")
     return Response(
         content=zip_bytes,
@@ -334,6 +384,7 @@ async def tool_pdf_to_word(
         docx_bytes = pdf_to_docx(raw, use_ocr=use_ocr)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Error al convertir PDF a Word: {exc}")
+    track_tool("pdf_to_word")
     safe_name = _safe_filename(file.filename or "documento", "", "docx")
     return Response(
         content=docx_bytes,
@@ -352,6 +403,7 @@ async def tool_protect(
         out_bytes = protect_pdf(raw, password)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    track_tool("protect")
     safe_name = _safe_filename(file.filename or "documento", "_protegido", "pdf")
     return Response(
         content=out_bytes,
@@ -370,6 +422,7 @@ async def tool_unlock(
         out_bytes = unlock_pdf(raw, password)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    track_tool("unlock")
     safe_name = _safe_filename(file.filename or "documento", "_desbloqueado", "pdf")
     return Response(
         content=out_bytes,
@@ -378,7 +431,55 @@ async def tool_unlock(
     )
 
 
+@app.post("/api/feedback")
+def submit_feedback(payload: FeedbackRequest):
+    msg = (payload.message or "").strip()
+    if len(msg) < 3:
+        raise HTTPException(status_code=400, detail="Por favor escribe un poco más de detalle.")
+    items = _read_json(FEEDBACK_FILE, [])
+    entry = {
+        "id": uuid.uuid4().hex[:10],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "category": (payload.category or "Otro")[:40],
+        "rating": max(1, min(5, int(payload.rating or 5))),
+        "message": msg[:1200],
+        "contact": (payload.contact or "").strip()[:120],
+        "current_view": (payload.current_view or "home")[:30],
+        "status": "pending",
+    }
+    items.insert(0, entry)
+    _write_json(FEEDBACK_FILE, items[:500])
+    return {"ok": True, "id": entry["id"]}
+
+
+@app.get("/api/admin/dashboard")
+def admin_dashboard(key: str = Query("")):
+    if key != ADMIN_KEY:
+        raise HTTPException(status_code=401, detail="Clave de administrador incorrecta.")
+    stats = _read_json(STATS_FILE, {"tools": {}, "total_actions": 0})
+    feedback = _read_json(FEEDBACK_FILE, [])
+    return {"stats": stats, "feedback": feedback}
+
+
+@app.post("/api/admin/feedback/{item_id}/toggle")
+def admin_toggle_feedback(item_id: str, key: str = Query("")):
+    if key != ADMIN_KEY:
+        raise HTTPException(status_code=401, detail="Clave de administrador incorrecta.")
+    items = _read_json(FEEDBACK_FILE, [])
+    for it in items:
+        if it.get("id") == item_id:
+            it["status"] = "done" if it.get("status") != "done" else "pending"
+            _write_json(FEEDBACK_FILE, items)
+            return {"ok": True, "status": it["status"]}
+    raise HTTPException(status_code=404, detail="Sugerencia no encontrada.")
+
+
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/admin")
+def admin_page():
+    return FileResponse(str(STATIC_DIR / "admin.html"))
 
 
 @app.get("/")

@@ -900,6 +900,17 @@ body {
   gap: 10px;
 }
 
+.star-row { display: flex; gap: 4px; align-items: center; height: 36px; }
+.star-btn {
+  background: none;
+  border: none;
+  font-size: 22px;
+  cursor: pointer;
+  color: var(--border);
+  line-height: 1;
+}
+.star-btn.active { color: #f59e0b; }
+
 /* Toast */
 .toast {
   position: fixed;

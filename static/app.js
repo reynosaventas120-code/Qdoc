@@ -1579,3 +1579,54 @@ btnRunSec.addEventListener("click", async () => {
     setBusy(false);
   }
 });
+
+// ==================== FEEDBACK / SUGERENCIAS ====================
+const fbModal = document.getElementById("feedback-modal");
+const fbCategory = document.getElementById("fb-category");
+const fbMessage = document.getElementById("fb-message");
+const fbContact = document.getElementById("fb-contact");
+let fbRating = 5;
+
+function setFbStars(val) {
+  fbRating = val;
+  document.querySelectorAll("#fb-stars .star-btn").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.star) <= val);
+  });
+}
+
+document.querySelectorAll("#fb-stars .star-btn").forEach((b) => {
+  b.addEventListener("click", () => setFbStars(Number(b.dataset.star)));
+});
+
+document.getElementById("btn-open-feedback").addEventListener("click", () => {
+  fbMessage.value = "";
+  fbContact.value = "";
+  setFbStars(5);
+  fbModal.classList.remove("hidden");
+});
+document.getElementById("btn-close-fb").addEventListener("click", () => fbModal.classList.add("hidden"));
+document.getElementById("btn-cancel-fb").addEventListener("click", () => fbModal.classList.add("hidden"));
+
+document.getElementById("btn-send-fb").addEventListener("click", async () => {
+  const msg = fbMessage.value.trim();
+  if (msg.length < 3) return showToast("Escribe tu sugerencia primero.");
+  const activeView = Object.entries(views).find(([, el]) => !el.classList.contains("hidden"))?.[0] || "home";
+  try {
+    const res = await fetch("/api/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        category: fbCategory.value,
+        rating: fbRating,
+        message: msg,
+        contact: fbContact.value.trim(),
+        current_view: activeView,
+      }),
+    });
+    if (!res.ok) throw new Error("No se pudo enviar");
+    fbModal.classList.add("hidden");
+    showToast("¡Gracias! Tu sugerencia fue guardada para mejorar QDoc.");
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  }
+});
