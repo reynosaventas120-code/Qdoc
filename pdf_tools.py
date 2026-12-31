@@ -1,8 +1,9 @@
 import io
+import re
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 
 import edge_tts
 import pymupdf as fitz
@@ -317,3 +318,157 @@ async def pdf_to_audio_mp3(
         return tmp_path.read_bytes(), len(text)
     finally:
         tmp_path.unlink(missing_ok=True)
+
+
+async def pdf_to_audio_reader(
+    pdf_path: Path,
+    voice_key: str = "es_mx_mujer",
+    rate: str = "+0%",
+    use_ocr: bool = True,
+    max_pages: int = 10,
+) -> Tuple[bytes, List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """
+    Generate neural MP3 audio + exact per-line PDF bounding boxes & timestamps
+    so the frontend can open the PDF book and highlight each line in real time.
+    Returns (mp3_bytes, pages_info, segments).
+    """
+    pages_info: List[Dict[str, Any]] = []
+    raw_lines: List[Dict[str, Any]] = []
+    total_chars = 0
+    char_limit = 12000
+
+    with fitz.open(str(pdf_path)) as doc:
+        limit = min(len(doc), max_pages)
+        for idx in range(limit):
+            page = doc[idx]
+            page_num = idx + 1
+            pages_info.append(
+                {
+                    "page": page_num,
+                    "width": round(page.rect.width, 2),
+                    "height": round(page.rect.height, 2),
+                }
+            )
+            if total_chars >= char_limit:
+                continue
+
+            page_lines: List[Dict[str, Any]] = []
+            text_dict = page.get_text("dict")
+            for b in text_dict.get("blocks", []):
+                if b.get("type") != 0:
+                    continue
+                for line in b.get("lines", []):
+                    spans = line.get("spans", [])
+                    if not spans:
+                        continue
+                    txt = " ".join("".join(s.get("text", "") for s in spans).split()).strip()
+                    if not txt:
+                        continue
+                    x0, y0, x1, y1 = line["bbox"]
+                    page_lines.append(
+                        {
+                            "page": page_num,
+                            "x0": round(x0, 2),
+                            "y0": round(y0, 2),
+                            "x1": round(x1, 2),
+                            "y1": round(y1, 2),
+                            "text": txt,
+                        }
+                    )
+
+            if not page_lines and use_ocr:
+                engine = get_ocr_engine()
+                pix = page.get_pixmap(dpi=160, alpha=False)
+                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                ib = io.BytesIO()
+                img.save(ib, format="PNG")
+                res, _ = engine(ib.getvalue())
+                if res:
+                    sx = page.rect.width / pix.width
+                    sy = page.rect.height / pix.height
+                    for item in res:
+                        box, txt = item[0], " ".join(str(item[1]).split()).strip()
+                        if not txt:
+                            continue
+                        xs = [pt[0] for pt in box]
+                        ys = [pt[1] for pt in box]
+                        page_lines.append(
+                            {
+                                "page": page_num,
+                                "x0": round(min(xs) * sx, 2),
+                                "y0": round(min(ys) * sy, 2),
+                                "x1": round(max(xs) * sx, 2),
+                                "y1": round(max(ys) * sy, 2),
+                                "text": txt,
+                            }
+                        )
+                    page_lines.sort(key=lambda r: (round(r["y0"] / 8), r["x0"]))
+
+            for ln in page_lines:
+                if total_chars + len(ln["text"]) > char_limit:
+                    break
+                raw_lines.append(ln)
+                total_chars += len(ln["text"]) + 1
+
+    if not raw_lines:
+        raise ValueError("No se encontró texto legible en el PDF.")
+
+    full_text = " ".join(ln["text"] for ln in raw_lines)
+    voice = VOICE_OPTIONS.get(voice_key, VOICE_OPTIONS["es_mx_mujer"])
+    allowed_rates = {"-20%", "-10%", "+0%", "+10%", "+20%", "+35%"}
+    safe_rate = rate if rate in allowed_rates else "+0%"
+
+    audio_chunks: List[bytes] = []
+    word_events: List[Tuple[float, float]] = []
+
+    comm = edge_tts.Communicate(full_text, voice, rate=safe_rate, boundary="WordBoundary")
+    async for chunk in comm.stream():
+        ctype = chunk.get("type")
+        if ctype == "audio":
+            audio_chunks.append(chunk["data"])
+        elif ctype == "WordBoundary":
+            start_s = float(chunk.get("offset", 0)) / 10_000_000.0
+            dur_s = float(chunk.get("duration", 0)) / 10_000_000.0
+            word_events.append((start_s, start_s + max(0.05, dur_s)))
+
+    mp3_bytes = b"".join(audio_chunks)
+    if not mp3_bytes:
+        raise ValueError("No se pudo generar el audio del documento.")
+
+    # Align word boundaries sequentially to each PDF line
+    line_word_counts = [
+        max(1, len(re.findall(r"[0-9A-Za-zÁÉÍÓÚáéíóúÑñÜü]+", ln["text"])))
+        for ln in raw_lines
+    ]
+    total_expected_words = sum(line_word_counts) or 1
+    total_events = len(word_events)
+
+    segments: List[Dict[str, Any]] = []
+    if total_events > 0:
+        cum_words = 0
+        for ln, wcount in zip(raw_lines, line_word_counts):
+            ev_start_idx = min(
+                total_events - 1,
+                int(round((cum_words / total_expected_words) * total_events)),
+            )
+            cum_words += wcount
+            ev_end_idx = min(
+                total_events - 1,
+                max(
+                    ev_start_idx,
+                    int(round((cum_words / total_expected_words) * total_events)) - 1,
+                ),
+            )
+            t0 = round(word_events[ev_start_idx][0], 3)
+            t1 = round(word_events[ev_end_idx][1], 3)
+            segments.append({**ln, "start": t0, "end": max(t0 + 0.15, t1)})
+    else:
+        # Proportional character fallback
+        est_total = max(1.0, total_chars / 15.0)
+        cur_t = 0.0
+        for ln in raw_lines:
+            d = est_total * (len(ln["text"]) / max(1, total_chars))
+            segments.append({**ln, "start": round(cur_t, 3), "end": round(cur_t + d, 3)})
+            cur_t += d
+
+    return mp3_bytes, pages_info, segments

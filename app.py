@@ -28,6 +28,7 @@ from pdf_tools import (
     merge_pdfs,
     organize_pdf,
     pdf_to_audio_mp3,
+    pdf_to_audio_reader,
     pdf_to_docx,
     pdf_to_images_zip,
     protect_pdf,
@@ -53,18 +54,19 @@ DOCS: Dict[str, Dict[str, Any]] = {}
 
 
 def cleanup_expired_uploads() -> int:
-    """Delete temporary uploaded PDFs older than UPLOAD_TTL_SECONDS for user privacy."""
+    """Delete temporary uploaded PDFs and MP3s older than UPLOAD_TTL_SECONDS for user privacy."""
     now = time.time()
     removed = 0
-    for fp in UPLOAD_DIR.glob("*.pdf"):
-        try:
-            age = now - fp.stat().st_mtime
-            if age > UPLOAD_TTL_SECONDS:
-                fp.unlink(missing_ok=True)
-                DOCS.pop(fp.stem, None)
-                removed += 1
-        except Exception:
-            continue
+    for ext in ("*.pdf", "*.mp3"):
+        for fp in UPLOAD_DIR.glob(ext):
+            try:
+                age = now - fp.stat().st_mtime
+                if age > UPLOAD_TTL_SECONDS:
+                    fp.unlink(missing_ok=True)
+                    DOCS.pop(fp.stem, None)
+                    removed += 1
+            except Exception:
+                continue
     return removed
 
 
@@ -456,6 +458,52 @@ async def tool_pdf_to_audio(
             "X-Char-Count": str(char_count),
         },
     )
+
+
+@app.post("/api/tools/pdf-to-audio-reader")
+async def tool_pdf_to_audio_reader(
+    file: UploadFile = File(...),
+    voice: str = Form("es_mx_mujer"),
+    rate: str = Form("+0%"),
+    use_ocr: bool = Form(True),
+):
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Por favor sube un archivo .pdf válido.")
+    raw = await _read_limited(file)
+    doc_id = uuid.uuid4().hex[:12]
+    pdf_dest = UPLOAD_DIR / f"{doc_id}.pdf"
+    mp3_dest = UPLOAD_DIR / f"{doc_id}.mp3"
+    pdf_dest.write_bytes(raw)
+    DOCS[doc_id] = {"doc_id": doc_id, "filename": file.filename, "path": str(pdf_dest)}
+
+    try:
+        mp3_bytes, pages_info, segments = await pdf_to_audio_reader(
+            pdf_dest, voice_key=voice, rate=rate, use_ocr=use_ocr, max_pages=10
+        )
+    except Exception as exc:
+        pdf_dest.unlink(missing_ok=True)
+        DOCS.pop(doc_id, None)
+        raise HTTPException(status_code=400, detail=f"Error al generar lectura sincronizada: {exc}")
+
+    mp3_dest.write_bytes(mp3_bytes)
+    track_tool("pdf_to_audio")
+    return {
+        "doc_id": doc_id,
+        "filename": file.filename,
+        "audio_url": f"/api/doc/{doc_id}/audio",
+        "pages": pages_info,
+        "segments": segments,
+    }
+
+
+@app.get("/api/doc/{doc_id}/audio")
+def get_doc_audio(doc_id: str):
+    if not re.fullmatch(r"[a-f0-9]{12}", doc_id or ""):
+        raise HTTPException(status_code=400, detail="ID inválido.")
+    mp3_path = UPLOAD_DIR / f"{doc_id}.mp3"
+    if not mp3_path.exists():
+        raise HTTPException(status_code=404, detail="Audio no encontrado o expirado.")
+    return FileResponse(str(mp3_path), media_type="audio/mpeg", filename=f"qdoc_{doc_id}.mp3")
 
 
 @app.post("/api/feedback")

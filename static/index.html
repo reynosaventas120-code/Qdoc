@@ -522,17 +522,18 @@
     </div>
   </section>
 
-  <!-- ==================== VISTA 9: MODO VOZ (PDF A AUDIO MP3) ==================== -->
+  <!-- ==================== VISTA 9: MODO VOZ (LECTOR DE LIBRO + AUDIO MP3) ==================== -->
   <section id="view-voice" class="view view-tool hidden">
-    <div class="tool-container">
+    <div class="tool-container tool-container-wide">
       <div class="tool-header">
-        <h2>Modo Voz — Leer PDF en voz alta</h2>
-        <p>Convierte cualquier PDF (incluso escaneado) en audio natural para escucharlo aquí o descargarlo en MP3.</p>
+        <h2>Modo Voz — Lector de Libros con Subrayado en Vivo</h2>
+        <p>Sube tu PDF o libro, dale reproducir y mira cómo se abre cada página mientras subraya en tiempo real lo que va leyendo.</p>
       </div>
+
       <div class="tool-card-panel">
         <label class="mini-dropzone" for="voice-input">
-          <strong id="voice-filename">Seleccionar archivo PDF</strong>
-          <span>Lee hasta las primeras 10 páginas con voz neuronal natural</span>
+          <strong id="voice-filename">Seleccionar archivo PDF o libro</strong>
+          <span>Lee hasta las primeras 10 páginas con voz neuronal y subrayado sincronizado</span>
         </label>
         <input type="file" id="voice-input" accept="application/pdf,.pdf" hidden />
 
@@ -563,13 +564,32 @@
           <span>Aplicar OCR automático si el PDF está escaneado</span>
         </label>
 
-        <div id="voice-player-box" class="hidden" style="margin-top:18px; display:flex; flex-direction:column; gap:10px; align-items:center;">
-          <audio id="voice-audio" controls style="width:100%;"></audio>
-          <button id="btn-download-mp3" class="btn btn-accent">Descargar audio (.MP3)</button>
+        <div class="tool-footer">
+          <button id="btn-run-voice" class="btn btn-primary btn-lg" disabled>🎙️ Abrir libro y leer en voz alta</button>
+        </div>
+      </div>
+
+      <!-- Lector visual sincronizado -->
+      <div id="voice-reader-panel" class="voice-reader-panel hidden">
+        <div class="voice-sticky-bar">
+          <audio id="voice-audio" controls style="flex:1; min-width:240px;"></audio>
+          <div class="voice-page-nav">
+            <button id="btn-vpage-prev" class="btn-icon" title="Página anterior">←</button>
+            <span id="voice-page-label" style="font-size:13px; font-weight:700; min-width:86px; text-align:center;">Pág. 1 / 1</span>
+            <button id="btn-vpage-next" class="btn-icon" title="Página siguiente">→</button>
+          </div>
+          <button id="btn-download-mp3" class="btn btn-accent">Descargar .MP3</button>
         </div>
 
-        <div class="tool-footer">
-          <button id="btn-run-voice" class="btn btn-primary btn-lg" disabled>🎙️ Generar audio y escuchar</button>
+        <div id="voice-caption-bar" class="voice-caption-bar">
+          Pulsa reproducir (▶) o haz clic en cualquier línea del libro para escuchar desde ahí.
+        </div>
+
+        <div class="voice-book-viewport">
+          <div id="voice-book-stage" class="voice-book-stage">
+            <img id="voice-page-img" alt="Página del libro" draggable="false" />
+            <div id="voice-highlight-layer" class="voice-highlight-layer"></div>
+          </div>
         </div>
       </div>
     </div>

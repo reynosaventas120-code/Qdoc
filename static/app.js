@@ -1699,48 +1699,164 @@ if (btnDictate) {
   });
 }
 
-// ==================== TOOL: MODO VOZ (PDF A AUDIO MP3) ====================
+// ==================== TOOL: MODO VOZ (LECTOR SINCRONIZADO + MP3) ====================
 let voiceFile = null;
-let lastAudioBlob = null;
-let lastAudioUrl = null;
+const voiceReader = {
+  docId: null,
+  filename: "",
+  audioUrl: "",
+  pages: [],
+  segments: [],
+  currentPage: 1,
+  activeIdx: -1,
+  scale: 1.18,
+  rafId: null,
+};
+
 const voiceInput = document.getElementById("voice-input");
 const voiceFilename = document.getElementById("voice-filename");
 const btnRunVoice = document.getElementById("btn-run-voice");
-const voicePlayerBox = document.getElementById("voice-player-box");
+const voiceReaderPanel = document.getElementById("voice-reader-panel");
 const voiceAudio = document.getElementById("voice-audio");
+const voicePageLabel = document.getElementById("voice-page-label");
+const voiceCaptionBar = document.getElementById("voice-caption-bar");
+const voiceBookStage = document.getElementById("voice-book-stage");
+const voicePageImg = document.getElementById("voice-page-img");
+const voiceHighlightLayer = document.getElementById("voice-highlight-layer");
 const btnDownloadMp3 = document.getElementById("btn-download-mp3");
+const btnVPagePrev = document.getElementById("btn-vpage-prev");
+const btnVPageNext = document.getElementById("btn-vpage-next");
 
 voiceInput.addEventListener("change", (e) => {
   voiceFile = e.target.files?.[0] || null;
   e.target.value = "";
-  voicePlayerBox.classList.add("hidden");
   if (voiceFile) {
     voiceFilename.textContent = `${voiceFile.name} (${formatBytes(voiceFile.size)})`;
     btnRunVoice.disabled = false;
   }
 });
 
+function renderVoicePage(pageNum) {
+  if (!voiceReader.docId || !voiceReader.pages.length) return;
+  const clamped = Math.max(1, Math.min(voiceReader.pages.length, pageNum));
+  voiceReader.currentPage = clamped;
+  const pInfo = voiceReader.pages[clamped - 1];
+
+  // Fit nicely inside container width (max ~760px)
+  const maxW = Math.min(760, window.innerWidth - 80);
+  const scale = Math.min(1.35, maxW / Math.max(1, pInfo.width));
+  voiceReader.scale = scale;
+
+  voiceBookStage.style.width = `${Math.round(pInfo.width * scale)}px`;
+  voiceBookStage.style.height = `${Math.round(pInfo.height * scale)}px`;
+  voicePageImg.src = `/api/doc/${voiceReader.docId}/page/${clamped}/image?dpi=150`;
+  voicePageLabel.textContent = `Pág. ${clamped} / ${voiceReader.pages.length}`;
+  btnVPagePrev.disabled = clamped <= 1;
+  btnVPageNext.disabled = clamped >= voiceReader.pages.length;
+
+  voiceHighlightLayer.innerHTML = "";
+  voiceReader.segments.forEach((seg, idx) => {
+    if (seg.page !== clamped) return;
+    const box = document.createElement("div");
+    box.className = "voice-seg-box" + (idx === voiceReader.activeIdx ? " speaking" : "");
+    box.dataset.idx = String(idx);
+    const pad = 2.0;
+    box.style.left = `${(seg.x0 - pad) * scale}px`;
+    box.style.top = `${(seg.y0 - pad) * scale}px`;
+    box.style.width = `${Math.max(14, (seg.x1 - seg.x0 + pad * 2) * scale)}px`;
+    box.style.height = `${Math.max(12, (seg.y1 - seg.y0 + pad * 2) * scale)}px`;
+    box.title = "Clic para escuchar desde esta línea";
+    box.addEventListener("click", () => {
+      voiceAudio.currentTime = seg.start;
+      voiceAudio.play().catch(() => {});
+      syncVoiceHighlight();
+    });
+    voiceHighlightLayer.appendChild(box);
+  });
+}
+
+function syncVoiceHighlight() {
+  if (!voiceReader.segments.length) return;
+  const t = voiceAudio.currentTime;
+
+  let foundIdx = -1;
+  for (let i = 0; i < voiceReader.segments.length; i++) {
+    const s = voiceReader.segments[i];
+    if (t >= s.start - 0.05 && t <= s.end + 0.12) {
+      foundIdx = i;
+      break;
+    }
+    if (t >= s.start) foundIdx = i;
+  }
+
+  if (foundIdx === voiceReader.activeIdx) return;
+  voiceReader.activeIdx = foundIdx;
+
+  if (foundIdx >= 0) {
+    const seg = voiceReader.segments[foundIdx];
+    voiceCaptionBar.textContent = seg.text;
+
+    // Auto-flip book page when reading moves to another page
+    if (seg.page !== voiceReader.currentPage) {
+      renderVoicePage(seg.page);
+    }
+
+    voiceHighlightLayer.querySelectorAll(".voice-seg-box").forEach((el) => {
+      const isCur = Number(el.dataset.idx) === foundIdx;
+      el.classList.toggle("speaking", isCur);
+      if (isCur) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  }
+}
+
+function voiceTick() {
+  if (!voiceAudio.paused && !voiceAudio.ended) {
+    syncVoiceHighlight();
+    voiceReader.rafId = requestAnimationFrame(voiceTick);
+  }
+}
+
+voiceAudio.addEventListener("play", () => {
+  cancelAnimationFrame(voiceReader.rafId);
+  voiceTick();
+});
+voiceAudio.addEventListener("timeupdate", syncVoiceHighlight);
+voiceAudio.addEventListener("seeked", syncVoiceHighlight);
+voiceAudio.addEventListener("pause", () => cancelAnimationFrame(voiceReader.rafId));
+
+btnVPagePrev.addEventListener("click", () => renderVoicePage(voiceReader.currentPage - 1));
+btnVPageNext.addEventListener("click", () => renderVoicePage(voiceReader.currentPage + 1));
+
 btnRunVoice.addEventListener("click", async () => {
   if (!voiceFile) return;
-  setBusy(true, "Generando audio natural del PDF... (puede tardar unos segundos)");
+  setBusy(true, "Abriendo libro y sincronizando voz línea por línea...");
   try {
     const fd = new FormData();
     fd.append("file", voiceFile);
     fd.append("voice", document.getElementById("voice-speaker").value);
     fd.append("rate", document.getElementById("voice-rate").value);
     fd.append("use_ocr", document.getElementById("voice-use-ocr").checked ? "true" : "false");
-    const res = await fetch("/api/tools/pdf-to-audio", { method: "POST", body: fd });
+    const res = await fetch("/api/tools/pdf-to-audio-reader", { method: "POST", body: fd });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "No se pudo generar el audio");
+      throw new Error(err.detail || "No se pudo generar la lectura");
     }
-    lastAudioBlob = await res.blob();
-    if (lastAudioUrl) URL.revokeObjectURL(lastAudioUrl);
-    lastAudioUrl = URL.createObjectURL(lastAudioBlob);
-    voiceAudio.src = lastAudioUrl;
-    voicePlayerBox.classList.remove("hidden");
+    const data = await res.json();
+    voiceReader.docId = data.doc_id;
+    voiceReader.filename = data.filename;
+    voiceReader.audioUrl = data.audio_url;
+    voiceReader.pages = data.pages || [];
+    voiceReader.segments = data.segments || [];
+    voiceReader.activeIdx = -1;
+
+    voiceAudio.src = data.audio_url;
+    voiceReaderPanel.classList.remove("hidden");
+    renderVoicePage(1);
+    voiceReaderPanel.scrollIntoView({ behavior: "smooth", block: "start" });
     voiceAudio.play().catch(() => {});
-    showToast("¡Audio generado! Ya puedes escucharlo o descargarlo en MP3.");
+    showToast("¡Libro abierto! Se irá subrayando automáticamente lo que lee.");
   } catch (err) {
     showToast(`Error: ${err.message}`);
   } finally {
@@ -1749,6 +1865,11 @@ btnRunVoice.addEventListener("click", async () => {
 });
 
 btnDownloadMp3.addEventListener("click", () => {
-  if (!lastAudioBlob || !voiceFile) return;
-  downloadBlob(lastAudioBlob, voiceFile.name.replace(/\.pdf$/i, "") + "_audio.mp3");
+  if (!voiceReader.audioUrl) return;
+  const a = document.createElement("a");
+  a.href = voiceReader.audioUrl;
+  a.download = (voiceReader.filename || "libro").replace(/\.pdf$/i, "") + "_audio.mp3";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 });
