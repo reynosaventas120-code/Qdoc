@@ -522,3 +522,127 @@ async def pdf_to_audio_reader(
         )
 
     return mp3_bytes, total_pdf_pages, pages_info, segments
+
+
+_STOPWORDS = {
+    "de", "la", "que", "el", "en", "y", "a", "los", "del", "se", "las", "por", "un",
+    "para", "con", "no", "una", "su", "al", "lo", "como", "mas", "más", "pero", "sus",
+    "le", "ya", "o", "este", "si", "sí", "porque", "esta", "está", "entre", "cuando",
+    "muy", "sin", "sobre", "tambien", "también", "me", "hasta", "hay", "donde", "quien",
+    "desde", "todo", "nos", "durante", "todos", "uno", "les", "ni", "contra", "otros",
+    "ese", "eso", "ante", "ellos", "e", "esto", "mí", "antes", "algunos", "qué", "unos",
+    "yo", "otro", "otras", "otra", "él", "tanto", "esa", "estos", "mucho", "quienes",
+    "nada", "muchos", "cual", "poco", "ella", "estar", "estas", "algunas", "algo", "nosotros",
+    "the", "and", "to", "of", "in", "is", "for", "that", "on", "with", "as", "are", "it",
+    "be", "by", "this", "from", "or", "an", "at", "was", "have", "not", "but", "we", "you",
+}
+
+
+def summarize_pdf(pdf_bytes: bytes, num_points: int = 6, use_ocr: bool = True) -> Dict[str, Any]:
+    """Extract key bullet points and reading stats from a PDF (digital or scanned with OCR)."""
+    text = extract_pdf_text_for_speech(pdf_bytes, max_pages=15, use_ocr=use_ocr)
+    if not text:
+        raise ValueError("No se encontró texto legible en el PDF.")
+
+    words_all = re.findall(r"[A-Za-zÁÉÍÓÚáéíóúÑñÜü0-9]+", text)
+    word_count = len(words_all)
+    reading_minutes = max(1, round(word_count / 200))
+
+    # Split into clean sentences
+    raw_sents = re.split(r"(?<=[.!?])\s+", text)
+    sents = [s.strip() for s in raw_sents if 35 <= len(s.strip()) <= 360]
+    if not sents:
+        sents = [text[:300]]
+
+    # Word frequency scoring
+    freqs: Dict[str, int] = {}
+    for w in words_all:
+        wl = w.lower()
+        if len(wl) > 2 and wl not in _STOPWORDS:
+            freqs[wl] = freqs.get(wl, 0) + 1
+    max_f = max(freqs.values()) if freqs else 1
+
+    scored = []
+    for idx, s in enumerate(sents):
+        sw = re.findall(r"[A-Za-zÁÉÍÓÚáéíóúÑñÜü0-9]+", s.lower())
+        if not sw:
+            continue
+        score = sum(freqs.get(w, 0) / max_f for w in sw if w not in _STOPWORDS) / (len(sw) ** 0.65)
+        # Slight boost for opening sentences
+        if idx < 3:
+            score *= 1.15
+        scored.append((score, idx, s))
+
+    k = max(3, min(12, int(num_points or 6)))
+    top = sorted(scored, key=lambda x: x[0], reverse=True)[:k]
+    top.sort(key=lambda x: x[1])  # Keep original document order
+
+    return {
+        "points": [s for _, _, s in top],
+        "word_count": word_count,
+        "reading_minutes": reading_minutes,
+    }
+
+
+def translate_pdf_to_docx(
+    pdf_bytes: bytes,
+    target_lang: str = "es",
+    use_ocr: bool = True,
+    max_pages: int = 8,
+) -> Tuple[str, bytes]:
+    """Translate PDF text to target_lang and build an editable Word .docx file."""
+    from deep_translator import GoogleTranslator
+
+    allowed_langs = {"es", "en", "fr", "pt", "de", "it"}
+    lang = target_lang if target_lang in allowed_langs else "es"
+    translator = GoogleTranslator(source="auto", target=lang)
+
+    word_doc = Document()
+    preview_chunks: List[str] = []
+
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+        limit = min(len(doc), max_pages)
+        for idx in range(limit):
+            if idx > 0:
+                word_doc.add_page_break()
+            page = doc[idx]
+            page_text = page.get_text("text").strip()
+            if not page_text and use_ocr:
+                engine = get_ocr_engine()
+                pix = page.get_pixmap(dpi=160, alpha=False)
+                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                ib = io.BytesIO()
+                img.save(ib, format="PNG")
+                res, _ = engine(ib.getvalue())
+                if res:
+                    res.sort(key=lambda it: (min(p[1] for p in it[0]), min(p[0] for p in it[0])))
+                    page_text = "\n".join(str(it[1]).strip() for it in res if str(it[1]).strip())
+
+            if not page_text:
+                continue
+
+            # Group lines into paragraphs and translate in safe chunks (< 3500 chars)
+            paras = [p.strip() for p in re.split(r"\n{2,}", page_text) if p.strip()]
+            if len(paras) == 1 and len(paras[0]) > 3500:
+                paras = [paras[0][i : i + 3000] for i in range(0, len(paras[0]), 3000)]
+
+            translated_page: List[str] = []
+            for para in paras:
+                clean_p = " ".join(para.split())
+                if not clean_p:
+                    continue
+                if len(clean_p) > 4000:
+                    clean_p = clean_p[:4000]
+                tr = translator.translate(clean_p) or clean_p
+                word_doc.add_paragraph(tr)
+                translated_page.append(tr)
+
+            if translated_page:
+                preview_chunks.append(f"--- Página {idx + 1} ---\n" + "\n\n".join(translated_page))
+
+    if not preview_chunks:
+        raise ValueError("No se encontró texto legible para traducir en el PDF.")
+
+    out = io.BytesIO()
+    word_doc.save(out)
+    return "\n\n".join(preview_chunks), out.getvalue()

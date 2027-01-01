@@ -32,6 +32,8 @@ from pdf_tools import (
     pdf_to_docx,
     pdf_to_images_zip,
     protect_pdf,
+    summarize_pdf,
+    translate_pdf_to_docx,
     unlock_pdf,
 )
 
@@ -57,7 +59,7 @@ def cleanup_expired_uploads() -> int:
     """Delete temporary uploaded PDFs and MP3s older than UPLOAD_TTL_SECONDS for user privacy."""
     now = time.time()
     removed = 0
-    for ext in ("*.pdf", "*.mp3"):
+    for ext in ("*.pdf", "*.mp3", "*.docx"):
         for fp in UPLOAD_DIR.glob(ext):
             try:
                 age = now - fp.stat().st_mtime
@@ -512,6 +514,61 @@ def get_doc_audio(doc_id: str):
     if not mp3_path.exists():
         raise HTTPException(status_code=404, detail="Audio no encontrado o expirado.")
     return FileResponse(str(mp3_path), media_type="audio/mpeg", filename=f"qdoc_{doc_id}.mp3")
+
+
+@app.post("/api/tools/summarize")
+async def tool_summarize(
+    file: UploadFile = File(...),
+    num_points: int = Form(6),
+    use_ocr: bool = Form(True),
+):
+    raw = await _read_limited(file)
+    try:
+        result = summarize_pdf(raw, num_points=num_points, use_ocr=use_ocr)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Error al resumir el PDF: {exc}")
+    track_tool("summarize")
+    return result
+
+
+@app.post("/api/tools/translate")
+async def tool_translate(
+    file: UploadFile = File(...),
+    target_lang: str = Form("es"),
+    use_ocr: bool = Form(True),
+):
+    raw = await _read_limited(file)
+    try:
+        preview_text, docx_bytes = translate_pdf_to_docx(
+            raw, target_lang=target_lang, use_ocr=use_ocr, max_pages=8
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Error al traducir el PDF: {exc}")
+
+    doc_id = uuid.uuid4().hex[:12]
+    docx_dest = UPLOAD_DIR / f"{doc_id}.docx"
+    docx_dest.write_bytes(docx_bytes)
+    track_tool("translate")
+    return {
+        "doc_id": doc_id,
+        "translated_text": preview_text,
+        "download_url": f"/api/doc/{doc_id}/docx",
+        "filename": _safe_filename(file.filename or "documento", f"_{target_lang}", "docx"),
+    }
+
+
+@app.get("/api/doc/{doc_id}/docx")
+def get_doc_docx(doc_id: str):
+    if not re.fullmatch(r"[a-f0-9]{12}", doc_id or ""):
+        raise HTTPException(status_code=400, detail="ID inválido.")
+    p = UPLOAD_DIR / f"{doc_id}.docx"
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="Archivo traducido expirado.")
+    return FileResponse(
+        str(p),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename=f"qdoc_{doc_id}_traducido.docx",
+    )
 
 
 @app.post("/api/feedback")

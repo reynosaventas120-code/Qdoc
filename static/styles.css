@@ -59,7 +59,7 @@ body {
 
 /* ==================== NAVBAR ==================== */
 .navbar {
-  height: 62px;
+  height: 56px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   padding: 0 18px;
@@ -69,6 +69,40 @@ body {
   gap: 14px;
   flex-shrink: 0;
   z-index: 50;
+}
+
+.quick-dock {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 7px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  z-index: 45;
+}
+
+.quick-dock .nav-pill {
+  padding: 6px 11px;
+  font-size: 12.5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.quick-dock .nav-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.quick-dock .nav-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.28);
 }
 
 .nav-left {

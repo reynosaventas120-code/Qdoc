@@ -23,24 +23,6 @@
           <span class="brand-sub" id="nav-subtitle">Suite PDF + OCR</span>
         </div>
       </button>
-
-      <nav class="nav-pills" id="nav-pills">
-        <button class="nav-pill active" data-view="home">Inicio</button>
-        <button class="nav-pill" data-view="editor">Editor + OCR</button>
-        <button class="nav-pill" data-view="merge">Unir</button>
-        <button class="nav-pill" data-view="compress">Comprimir</button>
-        <button class="nav-pill" data-view="word">PDF a Word</button>
-        <div class="nav-dropdown" id="nav-more-wrap">
-          <button class="nav-pill" id="btn-nav-more" type="button">Más ▾</button>
-          <div class="nav-dropdown-menu hidden" id="nav-more-menu">
-            <button class="dropdown-item" data-view="voice">🎙️ Modo Voz (PDF a Audio)</button>
-            <button class="dropdown-item" data-view="organize">Dividir y Organizar</button>
-            <button class="dropdown-item" data-goto="sign">Firmar PDF</button>
-            <button class="dropdown-item" data-view="images">Imágenes ↔ PDF</button>
-            <button class="dropdown-item" data-view="security">Proteger / Desbloquear</button>
-          </div>
-        </div>
-      </nav>
     </div>
 
     <div class="nav-right" style="display:flex; align-items:center; gap:8px;">
@@ -54,6 +36,22 @@
       </button>
     </div>
   </header>
+
+  <!-- Barra de acceso directo a TODAS las herramientas (sin menús escondidos) -->
+  <nav class="quick-dock" id="nav-pills" aria-label="Herramientas de QDoc">
+    <button class="nav-pill active" data-view="home">🏠 Inicio</button>
+    <button class="nav-pill" data-view="editor">✏️ Editor + OCR</button>
+    <button class="nav-pill" data-view="voice">🎙️ Modo Voz</button>
+    <button class="nav-pill" data-view="summarize">🧠 Resumir</button>
+    <button class="nav-pill" data-view="translate">🌍 Traducir</button>
+    <button class="nav-pill" data-view="merge">📎 Unir</button>
+    <button class="nav-pill" data-view="compress">🗜️ Comprimir</button>
+    <button class="nav-pill" data-view="word">📄 Word</button>
+    <button class="nav-pill" data-view="organize">📑 Organizar</button>
+    <button class="nav-pill" data-goto="sign">✍️ Firmar</button>
+    <button class="nav-pill" data-view="images">🖼️ Imágenes</button>
+    <button class="nav-pill" data-view="security">🔒 Clave</button>
+  </nav>
 
   <div id="status-bar" class="status-bar hidden">
     <div class="spinner"></div>
@@ -151,7 +149,25 @@
         </div>
         <div class="tool-tag">Nuevo</div>
         <h3>Modo Voz (PDF a Audio)</h3>
-        <p>Escucha tus PDFs en voz alta como audiolibro y descárgalos en MP3 (con OCR).</p>
+        <p>Escucha tus PDFs en voz alta con mascota 3D y subrayado palabra por palabra.</p>
+      </button>
+
+      <button class="tool-card accent-indigo" data-goto="summarize">
+        <div class="tool-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="15" r="3"/></svg>
+        </div>
+        <div class="tool-tag">Nuevo</div>
+        <h3>Resumir PDF</h3>
+        <p>Extrae los puntos clave de libros o apuntes largos en segundos (con OCR).</p>
+      </button>
+
+      <button class="tool-card accent-emerald" data-goto="translate">
+        <div class="tool-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>
+        </div>
+        <div class="tool-tag">Nuevo</div>
+        <h3>Traducir PDF</h3>
+        <p>Traduce documentos a Español, Inglés, Francés, Portugués y descárgalo en Word.</p>
       </button>
     </div>
 
@@ -624,6 +640,99 @@
           <div id="voice-book-stage" class="voice-book-stage">
             <img id="voice-page-img" alt="Página del libro" draggable="false" />
             <div id="voice-highlight-layer" class="voice-highlight-layer"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VISTA 10: RESUMIR PDF ==================== -->
+  <section id="view-summarize" class="view view-tool hidden">
+    <div class="tool-container">
+      <div class="tool-header">
+        <h2>Resumir PDF y Puntos Clave</h2>
+        <p>Extrae automáticamente las ideas más importantes de libros, tareas o contratos (incluso escaneados).</p>
+      </div>
+      <div class="tool-card-panel">
+        <label class="mini-dropzone" for="sum-input">
+          <strong id="sum-filename">Seleccionar archivo PDF para resumir</strong>
+          <span>Analiza hasta 15 páginas al instante</span>
+        </label>
+        <input type="file" id="sum-input" accept="application/pdf,.pdf" hidden />
+
+        <div class="field-row" style="margin-top:16px;">
+          <div class="field">
+            <label for="sum-points">Cantidad de puntos clave</label>
+            <select id="sum-points" class="input">
+              <option value="4">Resumen corto (4 puntos)</option>
+              <option value="6" selected>Resumen estándar (6 puntos)</option>
+              <option value="10">Resumen detallado (10 puntos)</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-row" style="margin-top:12px;">
+          <input type="checkbox" id="sum-use-ocr" checked />
+          <span>Usar OCR automático si el PDF está escaneado</span>
+        </label>
+
+        <div class="tool-footer">
+          <button id="btn-run-sum" class="btn btn-primary btn-lg" disabled>🧠 Generar resumen</button>
+        </div>
+
+        <div id="sum-output" class="hidden" style="margin-top:20px;">
+          <div id="sum-stats" class="result-banner" style="margin-bottom:14px;"></div>
+          <ul id="sum-list" style="padding-left:20px; display:flex; flex-direction:column; gap:10px; font-size:14px; line-height:1.55;"></ul>
+          <div class="tool-footer">
+            <button id="btn-copy-sum" class="btn btn-secondary">📋 Copiar resumen</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VISTA 11: TRADUCIR PDF ==================== -->
+  <section id="view-translate" class="view view-tool hidden">
+    <div class="tool-container">
+      <div class="tool-header">
+        <h2>Traducir PDF a otro idioma</h2>
+        <p>Traduce cualquier PDF (digital o escaneado con OCR) y descárgalo listo en Word (.docx).</p>
+      </div>
+      <div class="tool-card-panel">
+        <label class="mini-dropzone" for="tr-input">
+          <strong id="tr-filename">Seleccionar archivo PDF para traducir</strong>
+          <span>Detecta automáticamente el idioma original (hasta 8 páginas)</span>
+        </label>
+        <input type="file" id="tr-input" accept="application/pdf,.pdf" hidden />
+
+        <div class="field-row" style="margin-top:16px;">
+          <div class="field">
+            <label for="tr-lang">Traducir al idioma</label>
+            <select id="tr-lang" class="input">
+              <option value="es" selected>Español</option>
+              <option value="en">Inglés (English)</option>
+              <option value="fr">Francés (Français)</option>
+              <option value="pt">Portugués (Português)</option>
+              <option value="de">Alemán (Deutsch)</option>
+              <option value="it">Italiano</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-row" style="margin-top:12px;">
+          <input type="checkbox" id="tr-use-ocr" checked />
+          <span>Usar OCR automático si el PDF está escaneado</span>
+        </label>
+
+        <div class="tool-footer">
+          <button id="btn-run-tr" class="btn btn-primary btn-lg" disabled>🌍 Traducir PDF</button>
+        </div>
+
+        <div id="tr-output" class="hidden" style="margin-top:20px;">
+          <textarea id="tr-preview" rows="9" class="input textarea" readonly></textarea>
+          <div class="tool-footer" style="gap:10px;">
+            <button id="btn-copy-tr" class="btn btn-secondary">📋 Copiar texto</button>
+            <button id="btn-dl-tr" class="btn btn-accent">Descargar en Word (.docx)</button>
           </div>
         </div>
       </div>

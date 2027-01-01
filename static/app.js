@@ -32,6 +32,8 @@ const views = {
   word: document.getElementById("view-word"),
   security: document.getElementById("view-security"),
   voice: document.getElementById("view-voice"),
+  summarize: document.getElementById("view-summarize"),
+  translate: document.getElementById("view-translate"),
 };
 
 let openSignAfterUpload = false;
@@ -2059,6 +2061,124 @@ btnDownloadMp3.addEventListener("click", () => {
   const a = document.createElement("a");
   a.href = voiceReader.audioUrl;
   a.download = (voiceReader.filename || "libro").replace(/\.pdf$/i, "") + "_audio.mp3";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+
+// ==================== TOOL: RESUMIR PDF ====================
+let sumFile = null;
+let lastSummaryText = "";
+const sumInput = document.getElementById("sum-input");
+const sumFilename = document.getElementById("sum-filename");
+const btnRunSum = document.getElementById("btn-run-sum");
+const sumOutput = document.getElementById("sum-output");
+const sumStats = document.getElementById("sum-stats");
+const sumList = document.getElementById("sum-list");
+
+sumInput.addEventListener("change", (e) => {
+  sumFile = e.target.files?.[0] || null;
+  e.target.value = "";
+  sumOutput.classList.add("hidden");
+  if (sumFile) {
+    sumFilename.textContent = `${sumFile.name} (${formatBytes(sumFile.size)})`;
+    btnRunSum.disabled = false;
+  }
+});
+
+btnRunSum.addEventListener("click", async () => {
+  if (!sumFile) return;
+  setBusy(true, "Analizando PDF y extrayendo puntos clave...");
+  try {
+    const fd = new FormData();
+    fd.append("file", sumFile);
+    fd.append("num_points", document.getElementById("sum-points").value);
+    fd.append("use_ocr", document.getElementById("sum-use-ocr").checked ? "true" : "false");
+    const res = await fetch("/api/tools/summarize", { method: "POST", body: fd });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "No se pudo resumir el PDF");
+    }
+    const data = await res.json();
+    sumStats.textContent = `${data.word_count} palabras analizadas · Lectura estimada: ${data.reading_minutes} min`;
+    sumList.innerHTML = "";
+    const pts = data.points || [];
+    pts.forEach((pt) => {
+      const li = document.createElement("li");
+      li.textContent = pt;
+      sumList.appendChild(li);
+    });
+    lastSummaryText = pts.map((p) => `• ${p}`).join("\n");
+    sumOutput.classList.remove("hidden");
+    showToast("¡Resumen generado!");
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  } finally {
+    setBusy(false);
+  }
+});
+
+document.getElementById("btn-copy-sum").addEventListener("click", () => {
+  if (!lastSummaryText) return;
+  navigator.clipboard?.writeText(lastSummaryText).then(() => showToast("Resumen copiado al portapapeles"));
+});
+
+// ==================== TOOL: TRADUCIR PDF ====================
+let trFile = null;
+let lastTrDownloadUrl = "";
+let lastTrFilename = "traducido.docx";
+const trInput = document.getElementById("tr-input");
+const trFilename = document.getElementById("tr-filename");
+const btnRunTr = document.getElementById("btn-run-tr");
+const trOutput = document.getElementById("tr-output");
+const trPreview = document.getElementById("tr-preview");
+
+trInput.addEventListener("change", (e) => {
+  trFile = e.target.files?.[0] || null;
+  e.target.value = "";
+  trOutput.classList.add("hidden");
+  if (trFile) {
+    trFilename.textContent = `${trFile.name} (${formatBytes(trFile.size)})`;
+    btnRunTr.disabled = false;
+  }
+});
+
+btnRunTr.addEventListener("click", async () => {
+  if (!trFile) return;
+  setBusy(true, "Traduciendo documento... (puede tardar unos segundos)");
+  try {
+    const fd = new FormData();
+    fd.append("file", trFile);
+    fd.append("target_lang", document.getElementById("tr-lang").value);
+    fd.append("use_ocr", document.getElementById("tr-use-ocr").checked ? "true" : "false");
+    const res = await fetch("/api/tools/translate", { method: "POST", body: fd });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "No se pudo traducir el PDF");
+    }
+    const data = await res.json();
+    trPreview.value = data.translated_text || "";
+    lastTrDownloadUrl = data.download_url || "";
+    lastTrFilename = data.filename || "traducido.docx";
+    trOutput.classList.remove("hidden");
+    showToast("¡Traducción lista! Puedes copiarla o descargarla en Word.");
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  } finally {
+    setBusy(false);
+  }
+});
+
+document.getElementById("btn-copy-tr").addEventListener("click", () => {
+  if (!trPreview.value) return;
+  navigator.clipboard?.writeText(trPreview.value).then(() => showToast("Traducción copiada al portapapeles"));
+});
+
+document.getElementById("btn-dl-tr").addEventListener("click", () => {
+  if (!lastTrDownloadUrl) return;
+  const a = document.createElement("a");
+  a.href = lastTrDownloadUrl;
+  a.download = lastTrFilename;
   document.body.appendChild(a);
   a.click();
   a.remove();
