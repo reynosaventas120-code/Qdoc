@@ -23,6 +23,26 @@
           <span class="brand-sub" id="nav-subtitle">Suite PDF + OCR</span>
         </div>
       </button>
+
+      <nav class="nav-pills" id="nav-pills">
+        <button class="nav-pill active" data-view="home">Inicio</button>
+        <button class="nav-pill" data-view="editor">Editor + OCR</button>
+        <button class="nav-pill" data-view="voice">Modo Voz</button>
+        <button class="nav-pill" data-view="merge">Unir</button>
+        <button class="nav-pill" data-view="compress">Comprimir</button>
+        <button class="nav-pill" data-view="word">PDF a Word</button>
+        <div class="nav-dropdown" id="nav-more-wrap">
+          <button class="nav-pill" id="btn-nav-more" type="button">Más ▾</button>
+          <div class="nav-dropdown-menu hidden" id="nav-more-menu">
+            <button class="dropdown-item" data-view="summarize">Resumir PDF</button>
+            <button class="dropdown-item" data-view="translate">Traducir PDF</button>
+            <button class="dropdown-item" data-view="organize">Dividir y Organizar</button>
+            <button class="dropdown-item" data-goto="sign">Firmar PDF</button>
+            <button class="dropdown-item" data-view="images">Imágenes ↔ PDF</button>
+            <button class="dropdown-item" data-view="security">Proteger / Desbloquear</button>
+          </div>
+        </div>
+      </nav>
     </div>
 
     <div class="nav-right" style="display:flex; align-items:center; gap:8px;">
@@ -36,22 +56,6 @@
       </button>
     </div>
   </header>
-
-  <!-- Barra de acceso directo a TODAS las herramientas (sin menús escondidos) -->
-  <nav class="quick-dock" id="nav-pills" aria-label="Herramientas de QDoc">
-    <button class="nav-pill active" data-view="home">🏠 Inicio</button>
-    <button class="nav-pill" data-view="editor">✏️ Editor + OCR</button>
-    <button class="nav-pill" data-view="voice">🎙️ Modo Voz</button>
-    <button class="nav-pill" data-view="summarize">🧠 Resumir</button>
-    <button class="nav-pill" data-view="translate">🌍 Traducir</button>
-    <button class="nav-pill" data-view="merge">📎 Unir</button>
-    <button class="nav-pill" data-view="compress">🗜️ Comprimir</button>
-    <button class="nav-pill" data-view="word">📄 Word</button>
-    <button class="nav-pill" data-view="organize">📑 Organizar</button>
-    <button class="nav-pill" data-goto="sign">✍️ Firmar</button>
-    <button class="nav-pill" data-view="images">🖼️ Imágenes</button>
-    <button class="nav-pill" data-view="security">🔒 Clave</button>
-  </nav>
 
   <div id="status-bar" class="status-bar hidden">
     <div class="spinner"></div>

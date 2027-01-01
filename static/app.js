@@ -68,7 +68,7 @@ function switchView(viewName) {
   Object.entries(views).forEach(([k, el]) => {
     el.classList.toggle("hidden", k !== viewName);
   });
-  const moreViews = new Set(["voice", "organize", "images", "security"]);
+  const moreViews = new Set(["summarize", "translate", "organize", "images", "security"]);
   document.querySelectorAll(".nav-pill[data-view]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.view === viewName);
   });
