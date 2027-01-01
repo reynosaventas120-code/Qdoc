@@ -2183,3 +2183,87 @@ document.getElementById("btn-dl-tr").addEventListener("click", () => {
   a.click();
   a.remove();
 });
+
+// ==================== RELOJ CUENTA REGRESIVA AÑO NUEVO 2027 ====================
+(function initNewYearCountdown() {
+  const banner = document.getElementById("ny-banner");
+  const titleEl = document.getElementById("ny-title");
+  const clockEl = document.getElementById("ny-clock");
+  const dEl = document.getElementById("ny-days");
+  const hEl = document.getElementById("ny-hours");
+  const mEl = document.getElementById("ny-mins");
+  const sEl = document.getElementById("ny-secs");
+  const closeBtn = document.getElementById("ny-close");
+  const confCanvas = document.getElementById("ny-confetti");
+  if (!banner || !dEl) return;
+
+  closeBtn?.addEventListener("click", () => banner.classList.add("hidden"));
+
+  const target = new Date(2027, 0, 1, 0, 0, 0).getTime();
+  let celebrated = false;
+
+  function launchConfetti() {
+    if (!confCanvas) return;
+    confCanvas.classList.remove("hidden");
+    confCanvas.width = window.innerWidth;
+    confCanvas.height = window.innerHeight;
+    const ctx = confCanvas.getContext("2d");
+    const colors = ["#4f46e5", "#06b6d4", "#f59e0b", "#10b981", "#f43f5e", "#a855f7"];
+    const pieces = Array.from({ length: 140 }, () => ({
+      x: Math.random() * confCanvas.width,
+      y: -20 - Math.random() * confCanvas.height * 0.6,
+      w: 7 + Math.random() * 7,
+      h: 4 + Math.random() * 5,
+      vy: 2.5 + Math.random() * 4.5,
+      vx: (Math.random() - 0.5) * 3,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.2,
+      col: colors[Math.floor(Math.random() * colors.length)],
+    }));
+
+    const start = performance.now();
+    function step(now) {
+      ctx.clearRect(0, 0, confCanvas.width, confCanvas.height);
+      pieces.forEach((p) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vrot;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.col;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      });
+      if (now - start < 7000) requestAnimationFrame(step);
+      else confCanvas.classList.add("hidden");
+    }
+    requestAnimationFrame(step);
+  }
+
+  function tick() {
+    const diff = target - Date.now();
+    if (diff <= 0) {
+      titleEl.textContent = "🎉 ¡FELIZ AÑO NUEVO 2027! 🥂✨ Gracias por usar QDoc";
+      clockEl.classList.add("hidden");
+      if (!celebrated) {
+        celebrated = true;
+        launchConfetti();
+      }
+      return;
+    }
+    const secTotal = Math.floor(diff / 1000);
+    const days = Math.floor(secTotal / 86400);
+    const hours = Math.floor((secTotal % 86400) / 3600);
+    const mins = Math.floor((secTotal % 3600) / 60);
+    const secs = secTotal % 60;
+
+    dEl.textContent = String(days).padStart(2, "0");
+    hEl.textContent = String(hours).padStart(2, "0");
+    mEl.textContent = String(mins).padStart(2, "0");
+    sEl.textContent = String(secs).padStart(2, "0");
+  }
+
+  tick();
+  setInterval(tick, 1000);
+})();

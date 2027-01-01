@@ -267,7 +267,85 @@ body {
 /* Home / Suite Hub */
 .view-home {
   background-image: var(--hero-glow);
-  padding: 40px 24px 60px;
+  padding: 26px 24px 60px;
+}
+
+.ny-banner {
+  max-width: 760px;
+  margin: 0 auto 24px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.12), rgba(245, 158, 11, 0.14), rgba(6, 182, 212, 0.12));
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  box-shadow: var(--shadow-sm);
+}
+
+.ny-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  position: relative;
+}
+
+.ny-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+
+.ny-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ny-unit {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 5px 10px;
+  min-width: 52px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow-sm);
+}
+
+.ny-unit span {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.ny-unit small {
+  font-size: 11px;
+  color: var(--muted);
+  margin-left: 2px;
+  font-weight: 700;
+}
+
+.ny-sep {
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.ny-close {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.ny-close:hover { background: var(--surface-2); color: var(--text); }
+
+.ny-confetti {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 200;
 }
 
 .hero {
