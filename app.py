@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -9,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -149,6 +150,80 @@ def track_tool(tool_name: str) -> None:
         stats.setdefault("tools", {})
         stats["tools"][tool_name] = int(stats["tools"].get(tool_name, 0)) + 1
         stats["total_actions"] = int(stats.get("total_actions", 0)) + 1
+        stats["updated_at"] = datetime.now(timezone.utc).isoformat()
+        _write_json(STATS_FILE, stats)
+    except Exception:
+        pass
+
+
+def _detect_source(referer: str) -> str:
+    r = (referer or "").lower()
+    if not r:
+        return "Directo"
+    if "tiktok" in r:
+        return "TikTok"
+    if "youtube" in r or "youtu.be" in r:
+        return "YouTube"
+    if "facebook" in r or "fb." in r:
+        return "Facebook"
+    if "instagram" in r:
+        return "Instagram"
+    if "google" in r:
+        return "Google"
+    if "whatsapp" in r:
+        return "WhatsApp"
+    return "Otro"
+
+
+def track_visit(request: Request) -> None:
+    """Record an anonymous page visit (device, traffic source, unique visitor hash)."""
+    try:
+        ua = request.headers.get("user-agent", "")
+        # Ignore automated healthcheck bots
+        if any(b in ua.lower() for b in ("healthcheck", "uptime", "railway", "bot", "crawler", "spider")):
+            return
+        ip = (
+            request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+            or (request.client.host if request.client else "unknown")
+        )
+        visitor_hash = hashlib.sha256(f"{ip}|{ua}".encode("utf-8")).hexdigest()[:12]
+        device = "Celular" if any(m in ua.lower() for m in ("mobile", "android", "iphone", "ipad")) else "PC"
+        source = _detect_source(request.headers.get("referer", ""))
+
+        stats = _read_json(
+            STATS_FILE,
+            {
+                "tools": {},
+                "total_actions": 0,
+                "total_visits": 0,
+                "unique_hashes": [],
+                "sources": {},
+                "devices": {},
+                "recent_visits": [],
+            },
+        )
+        stats["total_visits"] = int(stats.get("total_visits", 0)) + 1
+        hashes = set(stats.get("unique_hashes", []))
+        hashes.add(visitor_hash)
+        stats["unique_hashes"] = list(hashes)[-5000:]
+        stats["unique_visitors"] = len(hashes)
+
+        sources = stats.setdefault("sources", {})
+        sources[source] = int(sources.get(source, 0)) + 1
+        devices = stats.setdefault("devices", {})
+        devices[device] = int(devices.get(device, 0)) + 1
+
+        recent = stats.setdefault("recent_visits", [])
+        recent.insert(
+            0,
+            {
+                "time": datetime.now(timezone.utc).isoformat(),
+                "device": device,
+                "source": source,
+                "visitor": visitor_hash[:6],
+            },
+        )
+        stats["recent_visits"] = recent[:50]
         stats["updated_at"] = datetime.now(timezone.utc).isoformat()
         _write_json(STATS_FILE, stats)
     except Exception:
@@ -623,5 +698,6 @@ def admin_page():
 
 
 @app.get("/")
-def index():
+def index(request: Request):
+    track_visit(request)
     return FileResponse(str(STATIC_DIR / "index.html"))

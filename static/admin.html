@@ -46,14 +46,32 @@
 
     <div id="dash" class="hidden">
       <div class="stats-grid">
-        <div class="stat-box"><div class="stat-num" id="st-total">0</div><div class="stat-lbl">Usos totales de herramientas</div></div>
+        <div class="stat-box"><div class="stat-num" id="st-visits">0</div><div class="stat-lbl">Visitas totales a la web</div></div>
+        <div class="stat-box"><div class="stat-num" id="st-unique">0</div><div class="stat-lbl">Personas distintas (únicas)</div></div>
+        <div class="stat-box"><div class="stat-num" id="st-total">0</div><div class="stat-lbl">Usos de herramientas</div></div>
         <div class="stat-box"><div class="stat-num" id="st-fb">0</div><div class="stat-lbl">Sugerencias recibidas</div></div>
         <div class="stat-box"><div class="stat-num" id="st-avg">—</div><div class="stat-lbl">Calificación promedio</div></div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:18px; margin-bottom:24px;">
+        <div class="tool-card-panel">
+          <h3 style="margin-bottom:14px;">De dónde llegan (Origen)</h3>
+          <div id="bars-sources"></div>
+        </div>
+        <div class="tool-card-panel">
+          <h3 style="margin-bottom:14px;">Dispositivos (Celular vs PC)</h3>
+          <div id="bars-devices"></div>
+        </div>
       </div>
 
       <div class="tool-card-panel" style="margin-bottom:24px;">
         <h3 style="margin-bottom:14px;">Herramientas más usadas</h3>
         <div id="bars"></div>
+      </div>
+
+      <div class="tool-card-panel" style="margin-bottom:24px;">
+        <h3 style="margin-bottom:14px;">Últimas visitas en vivo</h3>
+        <div id="recent-visits" style="display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto;"></div>
       </div>
 
       <div class="tool-card-panel">
@@ -102,7 +120,13 @@
       btnRefresh.classList.remove("hidden");
 
       const tools = data.stats.tools || {};
+      const sources = data.stats.sources || {};
+      const devices = data.stats.devices || {};
+      const recentVisits = data.stats.recent_visits || [];
       const feedback = data.feedback || [];
+
+      document.getElementById("st-visits").textContent = String(data.stats.total_visits || 0);
+      document.getElementById("st-unique").textContent = String(data.stats.unique_visitors || 0);
       document.getElementById("st-total").textContent = String(data.stats.total_actions || 0);
       document.getElementById("st-fb").textContent = String(feedback.length);
       if (feedback.length) {
@@ -112,22 +136,42 @@
         document.getElementById("st-avg").textContent = "—";
       }
 
-      const bars = document.getElementById("bars");
-      bars.innerHTML = "";
-      const entries = Object.entries(tools).sort((a, b) => b[1] - a[1]);
-      if (!entries.length) {
-        bars.innerHTML = '<p class="muted" style="font-size:13px;">Aún no hay usos registrados.</p>';
-      } else {
+      function renderBars(containerId, obj, labelMap = null, emptyMsg = "Sin datos aún.") {
+        const el = document.getElementById(containerId);
+        el.innerHTML = "";
+        const entries = Object.entries(obj).sort((a, b) => b[1] - a[1]);
+        if (!entries.length) {
+          el.innerHTML = `<p class="muted" style="font-size:13px;">${emptyMsg}</p>`;
+          return;
+        }
         const maxVal = Math.max(1, entries[0][1]);
         entries.forEach(([k, v]) => {
           const row = document.createElement("div");
           row.className = "bar-row";
           row.innerHTML = `
-            <span class="bar-name">${TOOL_LABELS[k] || k}</span>
+            <span class="bar-name">${labelMap ? (labelMap[k] || k) : k}</span>
             <div class="bar-track"><div class="bar-fill" style="width:${(v / maxVal) * 100}%"></div></div>
             <strong>${v}</strong>
           `;
-          bars.appendChild(row);
+          el.appendChild(row);
+        });
+      }
+
+      renderBars("bars-sources", sources, null, "Aún no hay visitas registradas.");
+      renderBars("bars-devices", devices, null, "Aún no hay visitas registradas.");
+      renderBars("bars", tools, TOOL_LABELS, "Aún no hay usos registrados.");
+
+      const rvEl = document.getElementById("recent-visits");
+      rvEl.innerHTML = "";
+      if (!recentVisits.length) {
+        rvEl.innerHTML = '<p class="muted" style="font-size:13px;">Todavía no hay visitas recientes.</p>';
+      } else {
+        recentVisits.forEach((v) => {
+          const row = document.createElement("div");
+          row.className = "file-row";
+          const dt = new Date(v.time).toLocaleString("es-MX");
+          row.innerHTML = `<span><strong>${v.device === "Celular" ? "📱" : "💻"} ${v.device}</strong> · Origen: <strong>${v.source}</strong> <span class="muted">(#${v.visitor})</span></span><span class="muted" style="font-size:12px;">${dt}</span>`;
+          rvEl.appendChild(row);
         });
       }
 
