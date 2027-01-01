@@ -584,6 +584,40 @@ def summarize_pdf(pdf_bytes: bytes, num_points: int = 6, use_ocr: bool = True) -
     }
 
 
+def _translate_chunk(text: str, target_lang: str) -> str:
+    """Translate text using GoogleTranslator with automatic MyMemory fallback (free, no API key)."""
+    from deep_translator import GoogleTranslator, MyMemoryTranslator
+
+    try:
+        res = GoogleTranslator(source="auto", target=target_lang).translate(text)
+        if res:
+            return res
+    except Exception:
+        pass
+
+    # Fallback: MyMemory free REST API (chunks <= 450 chars)
+    # Map short codes to locale pairs expected by MyMemory
+    mm_map = {"es": "es-ES", "en": "en-US", "fr": "fr-FR", "pt": "pt-BR", "de": "de-DE", "it": "it-IT"}
+    src_guess = "en-US" if target_lang != "en" else "es-ES"
+    tgt = mm_map.get(target_lang, "es-ES")
+    mm = MyMemoryTranslator(source=src_guess, target=tgt)
+
+    out_parts: List[str] = []
+    # Split cleanly on sentences / 420-char windows
+    sents = re.split(r"(?<=[.!?])\s+", text)
+    buf = ""
+    for s in sents:
+        if len(buf) + len(s) + 1 <= 430:
+            buf = f"{buf} {s}".strip()
+        else:
+            if buf:
+                out_parts.append(mm.translate(buf) or buf)
+            buf = s[:430]
+    if buf:
+        out_parts.append(mm.translate(buf) or buf)
+    return " ".join(out_parts)
+
+
 def translate_pdf_to_docx(
     pdf_bytes: bytes,
     target_lang: str = "es",
@@ -591,11 +625,8 @@ def translate_pdf_to_docx(
     max_pages: int = 8,
 ) -> Tuple[str, bytes]:
     """Translate PDF text to target_lang and build an editable Word .docx file."""
-    from deep_translator import GoogleTranslator
-
     allowed_langs = {"es", "en", "fr", "pt", "de", "it"}
     lang = target_lang if target_lang in allowed_langs else "es"
-    translator = GoogleTranslator(source="auto", target=lang)
 
     word_doc = Document()
     preview_chunks: List[str] = []
@@ -621,19 +652,18 @@ def translate_pdf_to_docx(
             if not page_text:
                 continue
 
-            # Group lines into paragraphs and translate in safe chunks (< 3500 chars)
             paras = [p.strip() for p in re.split(r"\n{2,}", page_text) if p.strip()]
-            if len(paras) == 1 and len(paras[0]) > 3500:
-                paras = [paras[0][i : i + 3000] for i in range(0, len(paras[0]), 3000)]
+            if len(paras) == 1 and len(paras[0]) > 3000:
+                paras = [paras[0][i : i + 2800] for i in range(0, len(paras[0]), 2800)]
 
             translated_page: List[str] = []
             for para in paras:
                 clean_p = " ".join(para.split())
                 if not clean_p:
                     continue
-                if len(clean_p) > 4000:
-                    clean_p = clean_p[:4000]
-                tr = translator.translate(clean_p) or clean_p
+                if len(clean_p) > 3500:
+                    clean_p = clean_p[:3500]
+                tr = _translate_chunk(clean_p, lang)
                 word_doc.add_paragraph(tr)
                 translated_page.append(tr)
 
